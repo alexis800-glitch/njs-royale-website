@@ -157,6 +157,18 @@ export const AWAITING_LINK = SOCIAL_ACCOUNTS.filter((a) => a.url === null)
 export const SHOW_UNVERIFIED_SOCIAL = process.env.VERCEL_ENV !== 'production'
 
 /**
+ * Whether the social section has anything to render at all.
+ *
+ * On production today this is FALSE — nothing is confirmed — and the footer
+ * drops the entire column. Without this the footer would show the "Follow NJS
+ * Royale" heading and its ornament over empty space, which is worse than not
+ * having the column: it reads as a page that failed to load.
+ */
+export const HAS_VISIBLE_SOCIAL =
+  LIVE_SOCIAL_ACCOUNTS.length > 0 ||
+  (SHOW_UNVERIFIED_SOCIAL && AWAITING_VERIFICATION.length + AWAITING_LINK.length > 0)
+
+/**
  * What the social section may and may not say.
  *
  * Social channels take enquiries; they do not take reservations. A guest who

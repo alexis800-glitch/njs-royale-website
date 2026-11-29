@@ -128,6 +128,63 @@ test('tap targets are at least 44px and the row does not overflow', async ({ pag
   expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(1)
 })
 
+test('the redesigned footer matches the reference layout', async ({ page }) => {
+  const footer = page.locator('footer')
+  await settle(page, footer)
+
+  // The four columns of the reference, in order.
+  await expect(footer.getByText('NJS ROYALE', { exact: true })).toBeVisible()
+  await expect(footer.getByText('Beach Resort', { exact: true })).toBeVisible()
+  await expect(footer.getByText(/A Luxury Beachfront Escape/)).toBeVisible()
+  await expect(footer.getByText('Contact & Enquiries')).toBeVisible()
+  await expect(footer.getByRole('link', { name: 'info@njsbeachresort.com' })).toBeVisible()
+  await expect(footer.getByText('Ibeju-Lekki, Lagos State, Nigeria')).toBeVisible()
+  await expect(footer.getByText('Follow NJS Royale')).toBeVisible()
+  await expect(footer.getByRole('link', { name: /Enquire Now/i })).toBeVisible()
+  await expect(footer.getByText('Experience Luxury by the Beach')).toBeVisible()
+
+  // The approved crest, not a generated logo.
+  await expect(footer.locator('img[src="/njs-logos/njs-crest-mark.png"]')).toBeVisible()
+
+  await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-footer-redesign.png` })
+})
+
+test('the footer preserves every legal and careers link, and the live year', async ({ page }) => {
+  const footer = page.locator('footer')
+  for (const name of ['Careers', 'Privacy Policy', 'Terms of Service', 'Cookie Preferences']) {
+    await expect(footer.getByRole(name === 'Cookie Preferences' ? 'button' : 'link', { name })).toBeVisible()
+  }
+  // The year is rendered, not hardcoded to the reference's 2025.
+  const year = new Date().getFullYear()
+  await expect(footer.getByText(new RegExp(`© ${year} NJS Royale Beach Resort`))).toBeVisible()
+  await expect(footer.getByText('© 2025 NJS Royale Beach Resort')).toHaveCount(0)
+})
+
+test('the footer social row holds one line on desktop, and the button never breaks', async ({
+  page,
+}) => {
+  // Both of these went wrong on the first pass and only a rendered check found
+  // them: five cells wrapped onto three lines, and "Enquire Now" broke in two.
+  const tops = await page
+    .locator('footer nav[aria-label="NJS Royale on social media"] li')
+    .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
+  expect(tops.length).toBe(5)
+  if (test.info().project.name === 'desktop') {
+    expect(new Set(tops).size, 'all five cells share one row on desktop').toBe(1)
+  }
+
+  const button = page.locator('footer a[href="/#enquire"]')
+  const box = await button.boundingBox()
+  expect(box!.height, 'a two-line button would be taller than ~56px').toBeLessThanOrEqual(60)
+})
+
+test('the footer social row shows a label under every platform', async ({ page }) => {
+  const nav = page.locator('footer').getByRole('navigation', { name: 'NJS Royale on social media' })
+  for (const label of ['Instagram', 'LinkedIn', 'TikTok', 'Facebook', 'WhatsApp']) {
+    await expect(nav.getByText(label, { exact: true })).toBeVisible()
+  }
+})
+
 test('the rest of the page is untouched', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   const body = await page.textContent('body')
