@@ -19,6 +19,23 @@ export const RESORT_PHONE_DISPLAY = '0707 533 4158'
 export const RESORT_PHONE_E164 = '+2347075334158'
 export const RESORT_PHONE_HREF = `tel:${RESORT_PHONE_E164}`
 
+/** The published enquiry mailbox. */
+export const RESORT_EMAIL = 'info@njsbeachresort.com'
+export const RESORT_EMAIL_HREF = `mailto:${RESORT_EMAIL}`
+
+/**
+ * The footer's enquiry action: a mailto with a subject already filled in.
+ *
+ * Subject only, deliberately. A pre-filled body asking for dates and guest
+ * numbers would start to read like a reservation request, and no booking
+ * functionality is approved — this opens a blank enquiry, nothing more. The
+ * subject is encoded because an em dash and spaces are not valid raw in a URL.
+ */
+export const ENQUIRY_SUBJECT = 'Enquiry — NJS Royale Beach Resort'
+export const RESORT_ENQUIRY_MAILTO = `mailto:${RESORT_EMAIL}?subject=${encodeURIComponent(
+  ENQUIRY_SUBJECT,
+)}`
+
 export const RESORT_COORDINATES = { latitude: 6.427361, longitude: 3.685278 } as const
 
 const COORDS = '6.427361,3.685278'

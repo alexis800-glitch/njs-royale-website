@@ -1,8 +1,15 @@
 import Link from 'next/link'
-import { ArrowRight, Mail, MapPin, Phone } from 'lucide-react'
+import { Mail, MapPin, Phone } from 'lucide-react'
 import CookiePreferences from './CookiePreferences'
 import SocialLinks from './SocialLinks'
-import { RESORT_ADDRESS_LINES, RESORT_PHONE_DISPLAY, RESORT_PHONE_HREF } from '@/lib/location'
+import {
+  RESORT_ADDRESS_LINES,
+  RESORT_EMAIL,
+  RESORT_EMAIL_HREF,
+  RESORT_ENQUIRY_MAILTO,
+  RESORT_PHONE_DISPLAY,
+  RESORT_PHONE_HREF,
+} from '@/lib/location'
 import { HAS_VISIBLE_SOCIAL, SOCIAL_ENQUIRY_NOTE } from '@/lib/social'
 
 // The footer, built to the premium reference: a single navy band, gold
@@ -111,10 +118,10 @@ export default function Footer() {
               <li className="flex items-center justify-center gap-3 lg:justify-start">
                 <Mail aria-hidden="true" size={16} strokeWidth={1.5} className="flex-shrink-0 text-gold" />
                 <a
-                  href="mailto:info@njsbeachresort.com"
+                  href={RESORT_EMAIL_HREF}
                   className="text-white/75 text-[14.5px] transition-colors duration-300 hover:text-gold font-[family-name:var(--font-inter)]"
                 >
-                  info@njsbeachresort.com
+                  {RESORT_EMAIL}
                 </a>
               </li>
               <li className="flex items-center justify-center gap-3 lg:justify-start">
@@ -159,13 +166,21 @@ export default function Footer() {
 
           {/* ── Call to action ────────────────────────────────────── */}
           <div className="pt-9 text-center lg:w-[20%] lg:shrink-0 lg:pl-6 lg:pt-0">
-            <Link
-              href="/#enquire"
+            {/* An email action, not a jump link. The navbar's ENQUIRE still
+                scrolls to the enquiry section; this one opens a message, which
+                is the useful thing to offer someone who has read to the foot
+                of the page. The arrow from the reference becomes an envelope:
+                same size, same slot, same layout — but a sighted visitor can
+                see where the button goes before pressing it, which an arrow
+                could not tell them. */}
+            <a
+              href={RESORT_ENQUIRY_MAILTO}
               className="inline-flex min-h-[52px] w-full items-center justify-center gap-3 whitespace-nowrap rounded-sm bg-gradient-to-b from-[#E6C56A] to-[#C9A84C] px-5 text-navy sm:w-auto sm:px-7 font-[family-name:var(--font-cormorant)] text-[17px] uppercase tracking-[0.14em] transition-opacity duration-300 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#09131F]"
             >
               Enquire Now
-              <ArrowRight aria-hidden="true" size={18} strokeWidth={2} />
-            </Link>
+              <Mail aria-hidden="true" size={18} strokeWidth={2} />
+              <span className="sr-only">by email, opens your email application</span>
+            </a>
             <p className="mt-4 font-[family-name:var(--font-cormorant)] italic text-white/80 text-[16px]">
               Experience Luxury by the Beach
             </p>

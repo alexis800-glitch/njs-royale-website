@@ -185,7 +185,9 @@ test('the footer social row holds one line on desktop, and the button never brea
     expect(new Set(tops).size, 'all five cells share one row on desktop').toBe(1)
   }
 
-  const button = page.locator('footer a[href="/#enquire"]')
+  // By role, not by href: the button's destination changed from a jump link
+  // to a mailto, and a selector tied to the old href silently matched nothing.
+  const button = page.locator('footer').getByRole('link', { name: /Enquire Now/i })
   const box = await button.boundingBox()
   expect(box!.height, 'a two-line button would be taller than ~56px').toBeLessThanOrEqual(60)
 })
@@ -243,6 +245,59 @@ test('the enquiry section meets the footer without a gap', async ({ page }) => {
   // grid plus a full py-32; it is now a single padding step.
   expect(gap.tailSpace, 'dead space below the last line').toBeLessThanOrEqual(110)
   expect(gap.tailSpace, 'but the section should not jam into the footer').toBeGreaterThan(40)
+})
+
+test('the telephone and email links are well formed and actionable', async ({ page }) => {
+  const footer = page.locator('footer')
+
+  // Telephone — retained as a tel: link, which is what opens the dialler on a
+  // phone and the Phone app on a Mac.
+  const phone = footer.getByRole('link', { name: '0707 533 4158' })
+  await expect(phone).toHaveAttribute('href', 'tel:+2347075334158')
+
+  // The enquiry section's Call to Enquire keeps the same behaviour.
+  await expect(page.locator('#enquire').getByRole('link', { name: 'Call to Enquire' })).toHaveAttribute(
+    'href',
+    'tel:+2347075334158',
+  )
+
+  // Email row.
+  await expect(footer.getByRole('link', { name: 'info@njsbeachresort.com' })).toHaveAttribute(
+    'href',
+    'mailto:info@njsbeachresort.com',
+  )
+
+  // The gold button is now an email action with a subject, not a jump link.
+  const cta = footer.getByRole('link', { name: /Enquire Now/i })
+  const href = await cta.getAttribute('href')
+  expect(href, 'the button must open an email, not scroll').not.toBe('/#enquire')
+  expect(href!.startsWith('mailto:info@njsbeachresort.com?subject=')).toBe(true)
+
+  // The subject must be properly encoded, or mail clients truncate it at the
+  // first space.
+  const subject = new URL(href!).searchParams.get('subject')
+  expect(subject).toBe('Enquiry — NJS Royale Beach Resort')
+  expect(href).not.toContain(' ')
+
+  // No body: a pre-filled enquiry asking for dates would read as a booking
+  // request, and no booking functionality is approved.
+  expect(href).not.toContain('body=')
+})
+
+test('the enquiry button says where it goes', async ({ page }) => {
+  const cta = page.locator('footer').getByRole('link', { name: /Enquire Now/i })
+  // Visible: an envelope rather than the reference's arrow.
+  expect(await cta.locator('svg').count()).toBe(1)
+  // Announced: the accessible name states the action.
+  await expect(cta).toContainText('Enquire Now')
+  await expect(cta.getByText('by email, opens your email application')).toBeAttached()
+})
+
+test('no booking or reservation form was introduced', async ({ page }) => {
+  const footer = page.locator('footer')
+  expect(await footer.locator('form, input, select, textarea').count()).toBe(0)
+  const body = (await page.textContent('body')) ?? ''
+  expect(body).toContain('Online booking is not yet live')
 })
 
 test('the footer social row shows a label under every platform', async ({ page }) => {
