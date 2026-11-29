@@ -1,141 +1,166 @@
 // Official NJS Royale social accounts.
 //
-// NOTHING IN THIS FILE IS INVENTED. Every url below is null, because Marketing
-// has not yet supplied the links, and a social profile URL is business
-// identity: a guessed handle is at best a dead link and at worst someone
-// else's account carrying the resort's name. The structure is ready; the
-// values are not.
+// Three addresses below were supplied by Marketing on 29 November 2026. They
+// are published only when someone has confirmed they are the resort's own
+// accounts, which is a separate step from having the link.
 //
-// Two gates stand between an entry here and a link on the live site:
+// WHY A MACHINE CANNOT DO THAT CONFIRMATION. Verification was attempted and is
+// not possible from a server. Instagram returns HTTP 200 and an identical
+// ~537 KB JavaScript shell for `njsbeachresort` and for a handle invented on
+// the spot; TikTok returns 200 and the same 1,462-byte block page for
+// `@njs_royale` and for nonsense; LinkedIn answers 403 behind a bot challenge.
+// Nothing in any response names the resort. A `verified: true` set by fetching
+// would therefore mean "this URL did not error", which is not what the word
+// should mean next to a business's identity.
 //
-//   url        the address Marketing supplies
-//   verified   a person opened it and confirmed it is the NJS account
+// There is also a specific confusion to guard against. NJS Royale Event Center
+// is a related but SEPARATE property — different address, its own sites at
+// njsroyale.com and njsroyale.com.ng, its own social presence, and its own
+// logo in this repository. A handle like `njs_royale` could plausibly belong
+// to either. Whoever confirms these must check they are the BEACH RESORT's
+// accounts and not the event centre's.
 //
-// `verified` is separate on purpose. A URL that loads is not a URL that is
-// correct — a share link, a redirect, a renamed handle and a lookalike account
-// all resolve perfectly well in a browser. Only an account confirmed by
-// someone with access to it should be published beside the resort's name.
+// So confirmation is a person's job: open each link while signed in, or
+// confirm from inside the account. The preview build makes the supplied links
+// clickable precisely so that can be done in one pass; production publishes
+// only what has come back confirmed.
 //
 // No third-party script, SDK, pixel or embed is used anywhere in this feature.
 // These are plain anchors. Nothing loads from Meta, LinkedIn or TikTok until a
-// guest chooses to click, which keeps the content-security policy untouched
-// and keeps guests untracked on our pages.
+// guest chooses to click.
 
 export type SocialPlatformId = 'facebook' | 'instagram' | 'linkedin' | 'tiktok' | 'whatsapp'
+
+/** How the account is drawn when there is no approved brand mark. */
+export type SocialMark = 'icon' | 'text'
 
 export interface SocialAccount {
   id: SocialPlatformId
   /** As a guest would say it, and what the accessible name is built from. */
   label: string
-  /**
-   * The canonical profile URL. Null until Marketing supplies one.
-   *
-   * For Facebook this must be the Page's own address — facebook.com/<pagename>
-   * or facebook.com/profile.php?id=<id>. A share link (fb.me/…, l.facebook.com/…,
-   * or anything carrying a tracking token) is not a Page URL: it can expire, it
-   * leaks a referrer, and it tells us nothing about which Page it lands on.
-   */
+  /** The canonical profile URL, or null while none has been supplied. */
   url: string | null
-  /** '@njsroyale', for display. Null until known. */
+  /** For display beside the label where useful. Null when not known. */
   handle: string | null
-  /** Set only once a person has opened the URL and confirmed the account. */
+  /** Who supplied the address. Null when nobody has. */
+  suppliedBy: string | null
+  /**
+   * Set only once a person has opened the account and confirmed it belongs to
+   * NJS Royale BEACH RESORT. Never set by a fetch: see the note above.
+   */
   verified: boolean
-  /** Plain-language reason this is not live yet. Null once it is. */
+  /** Plain-language reason this is not published yet. Null once it is. */
   blockedBy: string | null
   /**
-   * True where no official mark is available and the UI must substitute a
-   * stand-in. Which icon is a presentation decision and lives in the
-   * component; this module stays pure data so it can be reasoned about, and
-   * tested, without React.
+   * 'text' where no approved brand mark exists. A tasteful wordmark is better
+   * than either blocking the whole section or shipping a trademark drawn from
+   * memory.
    */
-  iconIsPlaceholder: boolean
+  mark: SocialMark
 }
 
 export const SOCIAL_ACCOUNTS: SocialAccount[] = [
+  {
+    id: 'instagram',
+    label: 'Instagram',
+    url: 'https://www.instagram.com/njsbeachresort',
+    handle: '@njsbeachresort',
+    suppliedBy: 'Marketing, 29 November 2026',
+    verified: false,
+    blockedBy:
+      'Supplied by Marketing but not yet confirmed as the beach resort’s own account. Instagram answers identically for a real handle and an invented one, so this has to be confirmed by a person signed in.',
+    mark: 'icon',
+  },
+  {
+    id: 'linkedin',
+    label: 'LinkedIn',
+    url: 'https://www.linkedin.com/company/njs-royale-beach-resort/',
+    handle: 'njs-royale-beach-resort',
+    suppliedBy: 'Marketing, 29 November 2026',
+    verified: false,
+    blockedBy:
+      'Supplied by Marketing but not yet confirmed. LinkedIn returns a 403 bot challenge to any automated request, so the page could not be read at all.',
+    mark: 'icon',
+  },
+  {
+    id: 'tiktok',
+    label: 'TikTok',
+    url: 'https://www.tiktok.com/@njs_royale',
+    handle: '@njs_royale',
+    suppliedBy: 'Marketing, 29 November 2026',
+    verified: false,
+    blockedBy:
+      'Supplied by Marketing but not yet confirmed, and the handle needs particular care: `njs_royale` does not name the beach resort, and NJS Royale Event Center is a separate property with its own accounts. Confirm this is the resort’s, not the event centre’s.',
+    // No approved TikTok mark is available and lucide ships none, so the
+    // account is drawn as a wordmark rather than blocking the section or
+    // inventing a logo.
+    mark: 'text',
+  },
   {
     id: 'facebook',
     label: 'Facebook',
     url: null,
     handle: null,
+    suppliedBy: null,
     verified: false,
     blockedBy:
-      'Awaiting the Page URL from Marketing. The link circulated so far looks like a share link; the canonical facebook.com/<pagename> address is needed instead.',
-    iconIsPlaceholder: false,
-  },
-  {
-    id: 'instagram',
-    label: 'Instagram',
-    url: null,
-    handle: null,
-    verified: false,
-    blockedBy: 'Awaiting the profile URL from Marketing.',
-    iconIsPlaceholder: false,
-  },
-  {
-    id: 'linkedin',
-    label: 'LinkedIn',
-    url: null,
-    handle: null,
-    verified: false,
-    blockedBy:
-      'Awaiting the company page URL from Marketing. A LinkedIn company page and a personal profile are different things; the resort wants the company page.',
-    iconIsPlaceholder: false,
-  },
-  {
-    id: 'tiktok',
-    label: 'TikTok',
-    url: null,
-    handle: null,
-    verified: false,
-    blockedBy:
-      'Awaiting the profile URL from Marketing, and TikTok’s official monochrome brand SVG. lucide-react ships no TikTok icon, and drawing a trademark from memory would put an unofficial mark next to the resort’s name.',
-    iconIsPlaceholder: true,
+      'The share link itself was not passed through, so there is nothing to resolve. Needed: the Page’s own facebook.com/<pagename> or facebook.com/profile.php?id=<id> address. A share link can expire, leaks a referrer, and does not say which Page it lands on.',
+    mark: 'icon',
   },
   {
     id: 'whatsapp',
     label: 'WhatsApp',
     url: null,
     handle: null,
+    suppliedBy: null,
     verified: false,
     blockedBy:
-      'Held back by instruction until the official NJS WhatsApp Business number is confirmed. The number on the site today is a telephone line, not a confirmed WhatsApp Business account, and linking wa.me to the wrong number sends guests nowhere.',
-    iconIsPlaceholder: true,
+      'Held by instruction. +234 707 533 4158 is the official enquiry number, but it is not yet confirmed as active on WhatsApp Business, and a wa.me link to a number without an account sends guests nowhere.',
+    mark: 'icon',
   },
 ]
 
-/** Accounts fit to publish: supplied, and confirmed by a person. */
+/**
+ * The enquiry number, recorded so it is not lost, and deliberately NOT turned
+ * into a wa.me link. Publishing waits on confirmation that the number is
+ * active on WhatsApp Business.
+ */
+export const WHATSAPP_CANDIDATE_NUMBER = '+2347075334158'
+
+/** Fit to publish: supplied, and confirmed by a person. */
 export const LIVE_SOCIAL_ACCOUNTS = SOCIAL_ACCOUNTS.filter((a) => a.url !== null && a.verified)
 
-/** Everything still waiting on something. */
-export const PENDING_SOCIAL_ACCOUNTS = SOCIAL_ACCOUNTS.filter((a) => !(a.url !== null && a.verified))
+/**
+ * Supplied but unconfirmed. Rendered as real, clickable links on preview
+ * builds only, so that confirming them is a matter of clicking each one.
+ */
+export const AWAITING_VERIFICATION = SOCIAL_ACCOUNTS.filter((a) => a.url !== null && !a.verified)
+
+/** No address yet. */
+export const AWAITING_LINK = SOCIAL_ACCOUNTS.filter((a) => a.url === null)
 
 /**
- * Whether to show unpublished accounts in a muted, non-interactive state.
+ * Whether to show unpublished accounts for review.
  *
  * Preview only, using the same derivation that keeps the invitation proofs off
- * production (see PROOFS_ENABLED in lib/firstLook.ts). Marketing needs to see
- * the design before the links exist; a guest must never see a row of dead grey
- * icons. On production the section renders only confirmed accounts, and renders
- * nothing at all while there are none.
+ * production (see PROOFS_ENABLED in lib/firstLook.ts).
  *
  * THIS IS DECIDED WHEN THE PAGE IS RENDERED, WHICH FOR THESE PAGES IS BUILD
  * TIME. The home page, /careers and the policy pages are statically
- * prerendered, so the value is baked into the HTML by `next build` rather than
- * read per request. Vercel sets VERCEL_ENV during the build, so a production
- * build closes the gate and a preview build opens it, which is the behaviour
- * wanted — but it does mean that serving a locally-made build with
- * VERCEL_ENV=production set only at start time will still show the
- * placeholders, because they were already written into the HTML. Verify this
- * gate by building with the variable set, not by starting with it set.
+ * prerendered, so the value is baked in by `next build` rather than read per
+ * request. Vercel sets VERCEL_ENV during the build, so a production build
+ * closes the gate and a preview build opens it — but it does mean that serving
+ * a locally-made build with VERCEL_ENV=production set only at start time will
+ * still show them, because they were already written into the HTML. Verify
+ * this gate by building with the variable set, never by starting with it set.
  */
-export const SHOW_PENDING_SOCIAL = process.env.VERCEL_ENV !== 'production'
+export const SHOW_UNVERIFIED_SOCIAL = process.env.VERCEL_ENV !== 'production'
 
 /**
  * What the social section may and may not say.
  *
  * Social channels take enquiries; they do not take reservations. A guest who
- * sends a direct message must not come away believing a room is held, so the
- * enquiry area says so in one line rather than leaving it to be inferred.
+ * sends a direct message must not come away believing a room is held.
  */
 export const SOCIAL_ENQUIRY_NOTE =
   'We welcome enquiries on social media. Messages there are not reservations, and no booking is confirmed until the resort confirms it directly.'

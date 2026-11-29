@@ -1,0 +1,140 @@
+import { test, expect, type Page } from '@playwright/test'
+
+// Rendered review of the social section.
+//
+// The visual questions — is it discreet, does it sit well in the footer, does
+// it wrap sensibly on a phone — are answered by the screenshots. These
+// assertions cover the things a screenshot cannot: that the right links are
+// live, that unconfirmed ones are marked, that nothing is a dead link, and
+// that the section never claims a reservation.
+
+const SHOTS = 'e2e/screenshots'
+
+/**
+ * Screenshot once the section has finished animating in.
+ *
+ * The enquiry block is a framer-motion `useInView` fade-and-rise. Capturing
+ * straight after scrolling catches it part-way and produces a near-invisible
+ * image that looks like a rendering fault but is just a frame mid-transition.
+ * Waiting for full opacity also quietly asserts the animation completes.
+ */
+async function settle(page: Page, locator: ReturnType<Page['locator']>) {
+  await locator.scrollIntoViewIfNeeded()
+  await expect
+    .poll(async () => locator.evaluate((el) => {
+      const animated = el.closest('[style*="opacity"]') ?? el
+      return Number(getComputedStyle(animated as Element).opacity)
+    }), { timeout: 10_000 })
+    .toBeGreaterThan(0.99)
+  await page.waitForTimeout(150)
+}
+
+async function shot(page: Page, name: string, full = false) {
+  await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: full })
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+})
+
+test('the footer carries a discreet social row', async ({ page }) => {
+  const nav = page.getByRole('navigation', { name: 'NJS Royale on social media' })
+  await expect(nav).toBeVisible()
+  await settle(page, nav)
+  await shot(page, 'social-footer')
+})
+
+test('the enquiry area carries the section, and refuses to imply a reservation', async ({ page }) => {
+  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
+  await expect(section).toBeVisible()
+  await expect(section).toContainText('not reservations')
+  await expect(section).toContainText(/no booking is confirmed until the resort confirms it/i)
+  await settle(page, section)
+  await shot(page, 'social-enquiry')
+})
+
+test('the three supplied accounts are real links to the right hosts', async ({ page }) => {
+  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
+  const expected: Record<string, string> = {
+    Instagram: 'https://www.instagram.com/njsbeachresort',
+    LinkedIn: 'https://www.linkedin.com/company/njs-royale-beach-resort/',
+    TikTok: 'https://www.tiktok.com/@njs_royale',
+  }
+  for (const [label, href] of Object.entries(expected)) {
+    const link = section.getByRole('link', { name: new RegExp(`NJS Royale on ${label}`, 'i') })
+    await expect(link, `${label} should be clickable so it can be checked`).toBeVisible()
+    await expect(link).toHaveAttribute('href', href)
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  }
+})
+
+test('TikTok renders as a wordmark, since no approved mark exists', async ({ page }) => {
+  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
+  const tiktok = section.getByRole('link', { name: /NJS Royale on TikTok/i })
+  await expect(tiktok).toContainText('TikTok')
+  // A wordmark, not an icon: no svg inside this one.
+  expect(await tiktok.locator('svg').count()).toBe(0)
+})
+
+test('Facebook and WhatsApp are shown but are not links', async ({ page }) => {
+  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
+  for (const label of ['Facebook', 'WhatsApp']) {
+    await expect(section.getByText(`${label}, no link supplied yet`)).toBeAttached()
+    await expect(
+      section.getByRole('link', { name: new RegExp(`NJS Royale on ${label}`, 'i') }),
+    ).toHaveCount(0)
+  }
+})
+
+test('nothing in the section is a dead or placeholder href', async ({ page }) => {
+  const hrefs = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('nav[aria-label="NJS Royale on social media"] a, section[aria-labelledby="social-heading"] a'))
+      .map((a) => (a as HTMLAnchorElement).getAttribute('href')),
+  )
+  expect(hrefs.length).toBeGreaterThan(0)
+  for (const href of hrefs) {
+    expect(href, 'no empty, hash or javascript hrefs').toMatch(/^https:\/\//)
+  }
+  // And no wa.me link exists yet.
+  expect(hrefs.some((h) => h?.includes('wa.me'))).toBe(false)
+})
+
+test('the unconfirmed state is visible to a sighted reviewer and announced to a reader', async ({
+  page,
+}) => {
+  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
+  await expect(section).toContainText(/supplied but unconfirmed/i)
+  const instagram = section.getByRole('link', { name: /NJS Royale on Instagram/i })
+  await expect(instagram).toHaveAttribute('title', /not yet confirmed/i)
+  await expect(instagram).toContainText('')
+  await expect(
+    section.getByText(/supplied but not yet confirmed \(opens in a new tab\)/i).first(),
+  ).toBeAttached()
+})
+
+test('tap targets are at least 44px and the row does not overflow', async ({ page }) => {
+  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
+  const links = section.getByRole('link')
+  const count = await links.count()
+  expect(count).toBe(3)
+  for (let i = 0; i < count; i++) {
+    const box = await links.nth(i).boundingBox()
+    expect(box!.height, `link ${i} height`).toBeGreaterThanOrEqual(44)
+  }
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(1)
+})
+
+test('the rest of the page is untouched', async ({ page }) => {
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const body = await page.textContent('body')
+  expect(body).toContain('December 19, 2026')
+  expect(body).toContain('July 23, 2027')
+  expect(body).not.toContain('December 12, 2026')
+  expect(await page.locator('video').count()).toBeGreaterThan(0)
+  expect(await page.locator('#enquire').count()).toBe(1)
+  await shot(page, 'home-full', true)
+})

@@ -1,105 +1,139 @@
-import { Facebook, Instagram, Linkedin, MessageCircle, Music2, type LucideIcon } from 'lucide-react'
+import { Facebook, Instagram, Linkedin, MessageCircle, type LucideIcon } from 'lucide-react'
 import {
+  AWAITING_LINK,
+  AWAITING_VERIFICATION,
   LIVE_SOCIAL_ACCOUNTS,
-  PENDING_SOCIAL_ACCOUNTS,
-  SHOW_PENDING_SOCIAL,
+  SHOW_UNVERIFIED_SOCIAL,
   SOCIAL_ENQUIRY_NOTE,
   type SocialAccount,
   type SocialPlatformId,
 } from '@/lib/social'
 
-/**
- * Which mark stands for which platform.
- *
- * Facebook, Instagram and LinkedIn are lucide's own. TikTok and WhatsApp are
- * stand-ins: lucide ships neither, and drawing either trademark from memory
- * would put an unofficial, probably wrong mark beside the resort's name. Both
- * are flagged `iconIsPlaceholder` in lib/social.ts and both are waiting on
- * Marketing anyway — TikTok for its official monochrome SVG, WhatsApp for the
- * Business number.
- */
+// The social row, in two weights and three states.
+//
+// `footer` is the quiet one: the same muted tone as the legal links, so the
+// row reads as footer furniture rather than competing with the wordmark.
+// `enquiry` sits under the contact grid and borrows that grid's gold-tinted
+// icons and uppercase eyebrow.
+//
+// The three states, and why there are three:
+//
+//   live                 confirmed. A normal link. The only state production
+//                        ever renders.
+//   awaiting verification supplied by Marketing but not yet confirmed as the
+//                        resort's own account. A REAL, clickable link, shown
+//                        on preview only — because clicking it is how a person
+//                        confirms it, and a preview that showed a dead
+//                        placeholder would make that impossible.
+//   awaiting link        no address at all. Not a link; there is nowhere to go.
+//
+// Links open in a new tab, carry rel="noopener noreferrer" and an sr-only
+// note, matching the convention already used for the map and policy links.
+
 const ICONS: Record<SocialPlatformId, LucideIcon> = {
   facebook: Facebook,
   instagram: Instagram,
   linkedin: Linkedin,
-  tiktok: Music2,
+  tiktok: MessageCircle, // unused: TikTok renders as a wordmark
   whatsapp: MessageCircle,
 }
 
-// The social row, in two weights.
-//
-// `footer` is the quiet one: icons at the same muted tone as the legal links,
-// so the row reads as part of the footer furniture rather than competing with
-// the wordmark. `enquiry` sits under the contact grid and borrows that grid's
-// gold-tinted icons and uppercase eyebrow, so it looks like it was always
-// there.
-//
-// Links open in a new tab, which is the one place that is right: a guest who
-// taps Instagram from the enquiry section is not finished with the enquiry
-// section. Each carries rel="noopener noreferrer" and an sr-only note, matching
-// the convention already used for the map link and the policy links.
-//
-// Nothing renders when there is nothing confirmed to show. On production that
-// means the section is simply absent until Marketing's links are verified —
-// a row of grey, unclickable icons would look broken to a guest, and a linked
-// icon pointing at an unverified account would be worse.
-
 const ICON_SIZE = 18
+const CELL = 'inline-flex h-11 min-w-11 items-center justify-center px-2'
+const FOCUS =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-[#050D18]'
 
-function AccountLink({ account }: { account: SocialAccount }) {
+/**
+ * The mark for an account.
+ *
+ * TikTok is drawn as a wordmark. lucide ships no TikTok icon, and drawing a
+ * trademark from memory would put an unofficial, probably wrong mark beside
+ * the resort's name — so a tasteful text label stands in rather than blocking
+ * the whole section.
+ */
+function Mark({ account }: { account: SocialAccount }) {
+  if (account.mark === 'text') {
+    return (
+      <span
+        aria-hidden="true"
+        className="text-[11px] uppercase tracking-[1.5px] font-[family-name:var(--font-inter)]"
+      >
+        {account.label}
+      </span>
+    )
+  }
   const Icon = ICONS[account.id]
+  return <Icon size={ICON_SIZE} strokeWidth={1.25} aria-hidden="true" />
+}
+
+function LiveLink({ account }: { account: SocialAccount }) {
   return (
     <a
       href={account.url!}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex h-11 w-11 items-center justify-center text-white/45 transition-colors duration-300 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-[#050D18]"
+      className={`${CELL} ${FOCUS} text-white/45 transition-colors duration-300 hover:text-gold`}
     >
-      <Icon size={ICON_SIZE} strokeWidth={1.25} aria-hidden="true" />
+      <Mark account={account} />
+      <span className="sr-only">NJS Royale on {account.label} (opens in a new tab)</span>
+    </a>
+  )
+}
+
+/** Supplied but unconfirmed. A real link, so it can be checked by clicking. */
+function UnverifiedLink({ account }: { account: SocialAccount }) {
+  return (
+    <a
+      href={account.url!}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`${account.label} — supplied by Marketing, not yet confirmed. Open to check.`}
+      // A dotted RULE under the cell rather than text-decoration. An underline
+      // draws under text and so showed beneath the TikTok wordmark but under
+      // none of the icons, which left a reviewer unable to see which entries
+      // were clickable — the one thing this state exists to communicate.
+      className={`${CELL} ${FOCUS} border-b border-dotted border-white/40 pb-1 text-white/40 transition-colors duration-300 hover:border-gold hover:text-gold`}
+    >
+      <Mark account={account} />
       <span className="sr-only">
-        NJS Royale on {account.label} (opens in a new tab)
+        NJS Royale on {account.label}, supplied but not yet confirmed (opens in a new tab)
       </span>
     </a>
   )
 }
 
-/**
- * An account that is not ready to publish.
- *
- * Deliberately not a link and not focusable: there is nowhere to go. It exists
- * so the design can be reviewed before the URLs arrive, and it appears on
- * preview builds only.
- */
-function PendingAccount({ account }: { account: SocialAccount }) {
-  const Icon = ICONS[account.id]
+/** No address yet. Not focusable: there is nowhere to go. */
+function MissingLink({ account }: { account: SocialAccount }) {
   return (
-    <span
-      className="inline-flex h-11 w-11 items-center justify-center text-white/15"
-      title={`${account.label} — link not yet confirmed`}
-    >
-      <Icon size={ICON_SIZE} strokeWidth={1.25} aria-hidden="true" />
-      <span className="sr-only">{account.label}, link not yet confirmed</span>
+    <span className={`${CELL} text-white/15`} title={`${account.label} — no link supplied yet`}>
+      <Mark account={account} />
+      <span className="sr-only">{account.label}, no link supplied yet</span>
     </span>
   )
 }
 
 export default function SocialLinks({ variant }: { variant: 'footer' | 'enquiry' }) {
   const live = LIVE_SOCIAL_ACCOUNTS
-  const pending = SHOW_PENDING_SOCIAL ? PENDING_SOCIAL_ACCOUNTS : []
+  const unverified = SHOW_UNVERIFIED_SOCIAL ? AWAITING_VERIFICATION : []
+  const missing = SHOW_UNVERIFIED_SOCIAL ? AWAITING_LINK : []
 
-  // Nothing confirmed and nothing to preview: render nothing at all.
-  if (live.length === 0 && pending.length === 0) return null
+  if (live.length === 0 && unverified.length === 0 && missing.length === 0) return null
 
   const row = (
     <ul className="flex flex-wrap items-center justify-center gap-1">
-      {live.map((account) => (
-        <li key={account.id}>
-          <AccountLink account={account} />
+      {live.map((a) => (
+        <li key={a.id}>
+          <LiveLink account={a} />
         </li>
       ))}
-      {pending.map((account) => (
-        <li key={account.id}>
-          <PendingAccount account={account} />
+      {unverified.map((a) => (
+        <li key={a.id}>
+          <UnverifiedLink account={a} />
+        </li>
+      ))}
+      {missing.map((a) => (
+        <li key={a.id}>
+          <MissingLink account={a} />
         </li>
       ))}
     </ul>
@@ -128,9 +162,9 @@ export default function SocialLinks({ variant }: { variant: 'footer' | 'enquiry'
       <p className="mx-auto mt-4 max-w-md text-white/40 text-[12.5px] leading-relaxed font-[family-name:var(--font-inter)]">
         {SOCIAL_ENQUIRY_NOTE}
       </p>
-      {SHOW_PENDING_SOCIAL && live.length === 0 && (
+      {SHOW_UNVERIFIED_SOCIAL && live.length === 0 && (
         <p className="mx-auto mt-3 max-w-md text-gold/60 text-[11px] uppercase tracking-[1.5px] font-[family-name:var(--font-inter)]">
-          Preview only — links awaiting confirmation from Marketing
+          Preview only — dotted links are supplied but unconfirmed; open each to check
         </p>
       )}
     </section>

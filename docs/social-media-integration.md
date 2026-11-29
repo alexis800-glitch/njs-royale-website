@@ -8,61 +8,100 @@ Written for Alex and the marketing team.
 
 ---
 
-## 1. The links Marketing supplied
+## 1. The links, and what verification actually established
 
-**None reached me.** No Facebook, Instagram, LinkedIn or TikTok URL appears in
-the request, in this repository, or in any project note. I have therefore
-verified nothing, and invented nothing.
+Marketing supplied three addresses on 29 November 2026. They are recorded in
+`lib/social.ts`, attributed, and **not yet published**, because confirming
+that an address belongs to the resort is a different act from receiving it.
 
-`lib/social.ts` carries all five platforms with `url: null`, `handle: null`
-and `verified: false`. A social profile URL is business identity: a guessed
-handle is at best a dead link and at worst somebody else's account sitting
-beside the resort's name. A test fails the build if any of those values is
-filled in without being verified.
+| Platform | Supplied | Status |
+| --- | --- | --- |
+| Instagram | `instagram.com/njsbeachresort` | Recorded, unconfirmed |
+| LinkedIn | `linkedin.com/company/njs-royale-beach-resort/` | Recorded, unconfirmed |
+| TikTok | `tiktok.com/@njs_royale` | Recorded, unconfirmed — see the warning below |
+| Facebook | — | Share link not passed through |
+| WhatsApp | — | Held pending WhatsApp Business confirmation |
 
-Two gates stand between a supplied link and a published one:
+### Why a machine cannot confirm these
 
-| Gate | Meaning |
+Verification was attempted and the result is unambiguous: **it is not possible
+from a server.**
+
+| Request | Result |
 | --- | --- |
-| `url` | The address Marketing supplies |
-| `verified` | A person opened it and confirmed it is the NJS account |
+| `instagram.com/njsbeachresort` | HTTP 200, 537,808-byte JavaScript shell |
+| `instagram.com/<a handle invented on the spot>` | HTTP 200, 537,738-byte shell |
+| `tiktok.com/@njs_royale` | HTTP 200, 1,462-byte block page |
+| `tiktok.com/<nonsense>` | HTTP 200, 1,462-byte block page |
+| `linkedin.com/company/njs-royale-beach-resort/` | HTTP 403, bot challenge |
 
-They are separate on purpose. A URL that loads is not a URL that is correct —
-a share link, a redirect, a renamed handle and a lookalike account all resolve
-perfectly well in a browser.
+The platforms answer **identically for a real handle and a fabricated one**,
+and nothing in any response names the resort. A `verified: true` set by
+fetching would therefore mean only "this URL did not error" — which is not
+what the word should mean beside a business's identity. Independent web search
+found no corroborating reference to any of the three accounts either.
 
-### What to send back, per platform
+So confirmation is a person's job: open each account while signed in, or
+confirm from inside it. **The preview build renders the three supplied links
+as real, clickable links precisely so this can be done in one pass.**
+Production publishes only what comes back confirmed.
 
-- **Facebook** — the Page's own address, `facebook.com/<pagename>` or
-  `facebook.com/profile.php?id=<id>`. Not an `fb.me/…`, `l.facebook.com/…` or
-  any link carrying a tracking token. A share link can expire, it leaks a
-  referrer, and it does not tell us which Page it lands on. This is the one
-  the brief already flagged, and it is the right flag.
-- **Instagram** — the profile URL, and whether the account is Personal,
-  Creator or Professional. Only a Professional account linked to the Facebook
-  Page can ever support messaging APIs later.
-- **LinkedIn** — the **company page**, not a personal profile. They are
-  different objects with different permissions.
-- **TikTok** — the profile URL, **and TikTok's official monochrome brand SVG**.
-  `lucide-react` ships no TikTok icon, and drawing a trademark from memory
-  would put an unofficial, probably wrong mark next to the resort's name. The
-  build currently substitutes a neutral glyph and flags it as a placeholder.
-- **WhatsApp** — held back by instruction until the official **WhatsApp
-  Business** number is confirmed. The number on the site today is a telephone
-  line; `wa.me` against a number with no WhatsApp Business account sends
-  guests nowhere.
+### A specific risk worth naming
+
+**NJS Royale Event Center is a separate property.** Different address
+(Richland Garden Estate, Lekki-Epe Expressway, versus the resort's Mosere-Kogo
+Village), its own websites at `njsroyale.com` and `njsroyale.com.ng`, its own
+social presence, and its own logo already sitting in this repository.
+
+The TikTok handle `njs_royale` does not name the beach resort, and would suit
+the event centre at least as well. Whoever confirms these must check they
+belong to the **beach resort** and not the sibling brand. Publishing the event
+centre's TikTok under the resort's name would be a quiet, hard-to-spot error.
+
+### Still outstanding
+
+- **Facebook** — the share link itself was not passed through, so there was
+  nothing to resolve. Independent search did not locate the Page. Needed: the
+  Page's own `facebook.com/<pagename>` or `facebook.com/profile.php?id=<id>`
+  address. A share link can expire, leaks a referrer, and does not say which
+  Page it lands on.
+- **Instagram account type** — only a Professional account linked to the
+  Facebook Page can ever support messaging APIs later. Worth confirming now.
+- **WhatsApp** — `+234 707 533 4158` is recorded as the official enquiry
+  number and deliberately **not** turned into a `wa.me` link, pending
+  confirmation that it is active on WhatsApp Business. A link to a number
+  without an account sends guests nowhere.
+- **TikTok brand mark** — no approved asset, and `lucide-react` ships none.
+  Rather than block the section or draw a trademark from memory, TikTok now
+  renders as a tasteful wordmark. Swap in the official monochrome SVG when
+  Marketing supplies it.
 
 ---
 
 ## 2. Zoho: what exists today
 
-**Nothing, on the website side.** `zoho` appears nowhere in the repository —
+**Nothing on the website side.** `zoho` appears nowhere in the repository —
 no Zoho Social, no Zoho CRM, no SalesIQ, no forms integration, no script, no
-environment variable.
+environment variable. Connecting one would be new work, not a reconnection.
 
-Whether Marketing holds a Zoho Social subscription is outside what I can see
-from here and needs their confirmation, along with which plan and who
-administers it.
+**Marketing has confirmed that Salvation Omamomo created a Zoho Social
+account.** Three things about it remain unverified and none can be checked
+from here:
+
+| Unverified | Why it matters |
+| --- | --- |
+| **Subscription and plan** | Decides which channels and which API features are available at all, and the cost |
+| **Connected channels** | Whether the Facebook Page, Instagram, LinkedIn and TikTok accounts are actually attached — and, given the sibling brand, *which* accounts |
+| **Ownership and access** | It sits under an individual staff account today, exactly as the Google Business Profile did |
+
+That last point is the same pattern as the Business Profile: a business asset
+created under one person's login. The same remedy applies — an NJS-controlled
+administrator account, each person with their own login, no shared passwords —
+and it is easier to do now than after channels, history and scheduled posts
+have accumulated.
+
+Worth asking Salvation for a screenshot of the Zoho Social **plan page** and
+the **connected channels** list, rather than any credential.
 
 What the site *does* have, and what any CRM work must respect rather than
 bypass:
