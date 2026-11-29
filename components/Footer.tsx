@@ -3,7 +3,7 @@ import { ArrowRight, Mail, MapPin } from 'lucide-react'
 import CookiePreferences from './CookiePreferences'
 import SocialLinks from './SocialLinks'
 import { RESORT_ADDRESS_LINES } from '@/lib/location'
-import { HAS_VISIBLE_SOCIAL } from '@/lib/social'
+import { HAS_VISIBLE_SOCIAL, SOCIAL_ENQUIRY_NOTE } from '@/lib/social'
 
 // The footer, built to the premium reference: a single navy band, gold
 // hairlines top and bottom, four columns separated by vertical gold rules, and
@@ -137,8 +137,14 @@ export default function Footer() {
               </p>
               <Ornament />
               <div className="mt-4">
-                <SocialLinks variant="footer" />
+                <SocialLinks />
               </div>
+              {/* One short line, kept deliberately. The links now sit beside
+                  an "Enquire Now" call to action, which is exactly where a
+                  guest might infer that a direct message holds a room. */}
+              <p className="mt-3 text-white/40 text-[11.5px] font-[family-name:var(--font-inter)]">
+                {SOCIAL_ENQUIRY_NOTE}
+              </p>
             </div>
           )}
 

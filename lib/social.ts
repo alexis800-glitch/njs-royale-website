@@ -57,6 +57,15 @@ export interface SocialAccount {
    * memory.
    */
   mark: SocialMark
+  /**
+   * Kept out of the UI altogether — not even as a preview placeholder.
+   *
+   * Distinct from merely lacking a URL: a held account is one the business has
+   * asked not to show yet, so showing a greyed placeholder would still put the
+   * platform's name on the page before that decision is made. The record stays
+   * here so the number and the reason are not lost.
+   */
+  onHold: boolean
 }
 
 export const SOCIAL_ACCOUNTS: SocialAccount[] = [
@@ -70,6 +79,7 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     blockedBy:
       'Supplied by Marketing but not yet confirmed as the beach resort’s own account. Instagram answers identically for a real handle and an invented one, so this has to be confirmed by a person signed in.',
     mark: 'icon',
+    onHold: false,
   },
   {
     id: 'linkedin',
@@ -81,6 +91,7 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     blockedBy:
       'Supplied by Marketing but not yet confirmed. LinkedIn returns a 403 bot challenge to any automated request, so the page could not be read at all.',
     mark: 'icon',
+    onHold: false,
   },
   {
     id: 'tiktok',
@@ -95,6 +106,7 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     // account is drawn as a wordmark rather than blocking the section or
     // inventing a logo.
     mark: 'text',
+    onHold: false,
   },
   {
     id: 'facebook',
@@ -106,6 +118,7 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     blockedBy:
       'The share link itself was not passed through, so there is nothing to resolve. Needed: the Page’s own facebook.com/<pagename> or facebook.com/profile.php?id=<id> address. A share link can expire, leaks a referrer, and does not say which Page it lands on.',
     mark: 'icon',
+    onHold: false,
   },
   {
     id: 'whatsapp',
@@ -115,10 +128,14 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     suppliedBy: null,
     verified: false,
     blockedBy:
-      'Held by instruction. +234 707 533 4158 is the official enquiry number, but it is not yet confirmed as active on WhatsApp Business, and a wa.me link to a number without an account sends guests nowhere.',
+      'Held by instruction until Mrs. Doris confirms the official WhatsApp Business number. +234 707 533 4158 is the official enquiry number, but it is not yet confirmed as active on WhatsApp Business, and a wa.me link to a number without an account sends guests nowhere. Hidden from the preview as well, so the platform name does not appear before that decision.',
     mark: 'icon',
+    onHold: true,
   },
 ]
+
+/** Everything the UI may consider. A held account is excluded outright. */
+const DISPLAYABLE = SOCIAL_ACCOUNTS.filter((a) => !a.onHold)
 
 /**
  * The enquiry number, recorded so it is not lost, and deliberately NOT turned
@@ -128,16 +145,19 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
 export const WHATSAPP_CANDIDATE_NUMBER = '+2347075334158'
 
 /** Fit to publish: supplied, and confirmed by a person. */
-export const LIVE_SOCIAL_ACCOUNTS = SOCIAL_ACCOUNTS.filter((a) => a.url !== null && a.verified)
+export const LIVE_SOCIAL_ACCOUNTS = DISPLAYABLE.filter((a) => a.url !== null && a.verified)
 
 /**
  * Supplied but unconfirmed. Rendered as real, clickable links on preview
  * builds only, so that confirming them is a matter of clicking each one.
  */
-export const AWAITING_VERIFICATION = SOCIAL_ACCOUNTS.filter((a) => a.url !== null && !a.verified)
+export const AWAITING_VERIFICATION = DISPLAYABLE.filter((a) => a.url !== null && !a.verified)
 
 /** No address yet. */
-export const AWAITING_LINK = SOCIAL_ACCOUNTS.filter((a) => a.url === null)
+export const AWAITING_LINK = DISPLAYABLE.filter((a) => a.url === null)
+
+/** Recorded, but deliberately absent from every surface. */
+export const ON_HOLD_ACCOUNTS = SOCIAL_ACCOUNTS.filter((a) => a.onHold)
 
 /**
  * Whether to show unpublished accounts for review.
@@ -172,7 +192,9 @@ export const HAS_VISIBLE_SOCIAL =
  * What the social section may and may not say.
  *
  * Social channels take enquiries; they do not take reservations. A guest who
- * sends a direct message must not come away believing a room is held.
+ * sends a direct message must not come away believing a room is held. Kept to
+ * one short line so it sits inside the footer design rather than disrupting
+ * it, but kept: the links now appear beside an "Enquire Now" call to action,
+ * which is exactly where that inference would be made.
  */
-export const SOCIAL_ENQUIRY_NOTE =
-  'We welcome enquiries on social media. Messages there are not reservations, and no booking is confirmed until the resort confirms it directly.'
+export const SOCIAL_ENQUIRY_NOTE = 'For enquiries — not a reservation channel.'

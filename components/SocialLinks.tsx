@@ -4,17 +4,17 @@ import {
   AWAITING_VERIFICATION,
   LIVE_SOCIAL_ACCOUNTS,
   SHOW_UNVERIFIED_SOCIAL,
-  SOCIAL_ENQUIRY_NOTE,
   type SocialAccount,
   type SocialPlatformId,
 } from '@/lib/social'
 
-// The social row, in two weights and three states.
+// The social row: one treatment, three states.
 //
-// `footer` is the quiet one: the same muted tone as the legal links, so the
-// row reads as footer furniture rather than competing with the wordmark.
-// `enquiry` sits under the contact grid and borrows that grid's gold-tinted
-// icons and uppercase eyebrow.
+// It appears in exactly one place, the footer. There is no second copy
+// anywhere on the site, and a browser test asserts that.
+//
+// Each cell carries a mark above and the platform's name beneath, with
+// hairline dividers between, following the footer design reference.
 //
 // The three states, and why there are three:
 //
@@ -94,8 +94,6 @@ function FooterCell({ account }: { account: SocialAccount }) {
   )
 }
 
-type Weight = 'footer' | 'enquiry'
-
 const TONE = {
   live: 'text-white/55 hover:text-gold',
   unverified:
@@ -103,39 +101,31 @@ const TONE = {
   missing: 'text-white/20',
 }
 
-function Cell({ account, weight }: { account: SocialAccount; weight: Weight }) {
-  return weight === 'footer' ? (
-    <FooterCell account={account} />
-  ) : (
-    <Mark account={account} />
-  )
-}
-
-function LiveLink({ account, weight }: { account: SocialAccount; weight: Weight }) {
+function LiveLink({ account }: { account: SocialAccount }) {
   return (
     <a
       href={account.url!}
       target="_blank"
       rel="noopener noreferrer"
-      className={`${weight === 'footer' ? FOOTER_CELL : CELL} ${FOCUS} ${TONE.live} transition-colors duration-300`}
+      className={`${FOOTER_CELL} ${FOCUS} ${TONE.live} transition-colors duration-300`}
     >
-      <Cell account={account} weight={weight} />
+      <FooterCell account={account} />
       <span className="sr-only">NJS Royale on {account.label} (opens in a new tab)</span>
     </a>
   )
 }
 
 /** Supplied but unconfirmed. A real link, so it can be checked by clicking. */
-function UnverifiedLink({ account, weight }: { account: SocialAccount; weight: Weight }) {
+function UnverifiedLink({ account }: { account: SocialAccount }) {
   return (
     <a
       href={account.url!}
       target="_blank"
       rel="noopener noreferrer"
       title={`${account.label} — supplied by Marketing, not yet confirmed. Open to check.`}
-      className={`${weight === 'footer' ? FOOTER_CELL : CELL} ${FOCUS} ${TONE.unverified} transition-colors duration-300`}
+      className={`${FOOTER_CELL} ${FOCUS} ${TONE.unverified} transition-colors duration-300`}
     >
-      <Cell account={account} weight={weight} />
+      <FooterCell account={account} />
       <span className="sr-only">
         NJS Royale on {account.label}, supplied but not yet confirmed (opens in a new tab)
       </span>
@@ -144,83 +134,52 @@ function UnverifiedLink({ account, weight }: { account: SocialAccount; weight: W
 }
 
 /** No address yet. Not focusable: there is nowhere to go. */
-function MissingLink({ account, weight }: { account: SocialAccount; weight: Weight }) {
+function MissingLink({ account }: { account: SocialAccount }) {
   return (
     <span
-      className={`${weight === 'footer' ? FOOTER_CELL : CELL} ${TONE.missing}`}
+      className={`${FOOTER_CELL} ${TONE.missing}`}
       title={`${account.label} — no link supplied yet`}
     >
-      <Cell account={account} weight={weight} />
+      <FooterCell account={account} />
       <span className="sr-only">{account.label}, no link supplied yet</span>
     </span>
   )
 }
 
-export default function SocialLinks({ variant }: { variant: 'footer' | 'enquiry' }) {
+export default function SocialLinks() {
   const live = LIVE_SOCIAL_ACCOUNTS
   const unverified = SHOW_UNVERIFIED_SOCIAL ? AWAITING_VERIFICATION : []
   const missing = SHOW_UNVERIFIED_SOCIAL ? AWAITING_LINK : []
 
   if (live.length === 0 && unverified.length === 0 && missing.length === 0) return null
 
-  const weight: Weight = variant === 'footer' ? 'footer' : 'enquiry'
 
   // Hairline separators between cells, as in the reference. divide-x draws
   // them between list items without an extra element per gap, and the colour
   // is the same gold hairline used for the column dividers.
-  const listClass =
-    weight === 'footer'
-      ? 'flex flex-wrap items-stretch justify-center divide-x divide-gold/20'
-      : 'flex flex-wrap items-center justify-center gap-1'
-
   const row = (
-    <ul className={listClass}>
+    <ul className="flex flex-wrap items-stretch justify-center divide-x divide-gold/20">
       {live.map((a) => (
         <li key={a.id} className="flex">
-          <LiveLink account={a} weight={weight} />
+          <LiveLink account={a} />
         </li>
       ))}
       {unverified.map((a) => (
         <li key={a.id} className="flex">
-          <UnverifiedLink account={a} weight={weight} />
+          <UnverifiedLink account={a} />
         </li>
       ))}
       {missing.map((a) => (
         <li key={a.id} className="flex">
-          <MissingLink account={a} weight={weight} />
+          <MissingLink account={a} />
         </li>
       ))}
     </ul>
   )
 
-  if (variant === 'footer') {
-    return (
-      <nav aria-label="NJS Royale on social media" className="flex justify-center">
-        {row}
-      </nav>
-    )
-  }
-
   return (
-    <section
-      aria-labelledby="social-heading"
-      className="mt-12 border-t border-white/7 pt-10 text-center"
-    >
-      <h3
-        id="social-heading"
-        className="text-white/45 text-[10px] uppercase tracking-[2px] font-[family-name:var(--font-inter)]"
-      >
-        Follow NJS Royale
-      </h3>
-      <div className="mt-3 flex justify-center">{row}</div>
-      <p className="mx-auto mt-4 max-w-md text-white/40 text-[12.5px] leading-relaxed font-[family-name:var(--font-inter)]">
-        {SOCIAL_ENQUIRY_NOTE}
-      </p>
-      {SHOW_UNVERIFIED_SOCIAL && live.length === 0 && (
-        <p className="mx-auto mt-3 max-w-md text-gold/60 text-[11px] uppercase tracking-[1.5px] font-[family-name:var(--font-inter)]">
-          Preview only — dotted links are supplied but unconfirmed; open each to check
-        </p>
-      )}
-    </section>
+    <nav aria-label="NJS Royale on social media" className="flex justify-center">
+      {row}
+    </nav>
   )
 }

@@ -44,17 +44,29 @@ test('the footer carries a discreet social row', async ({ page }) => {
   await shot(page, 'social-footer')
 })
 
-test('the enquiry area carries the section, and refuses to imply a reservation', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
-  await expect(section).toBeVisible()
-  await expect(section).toContainText('not reservations')
-  await expect(section).toContainText(/no booking is confirmed until the resort confirms it/i)
-  await settle(page, section)
-  await shot(page, 'social-enquiry')
+test('the social row appears exactly once on the page, in the footer', async ({ page }) => {
+  const rows = page.getByRole('navigation', { name: 'NJS Royale on social media' })
+  await expect(rows).toHaveCount(1)
+  // And that one is inside the footer, not above it.
+  await expect(page.locator('footer').getByRole('navigation', { name: 'NJS Royale on social media' })).toHaveCount(1)
+  // The enquiry section that used to carry a second copy is gone.
+  await expect(page.getByRole('region', { name: 'Follow NJS Royale' })).toHaveCount(0)
+})
+
+test('WhatsApp appears nowhere, not even as a preview placeholder', async ({ page }) => {
+  const body = (await page.textContent('body')) ?? ''
+  expect(body).not.toContain('WhatsApp')
+  expect(await page.getByText(/WhatsApp/i).count()).toBe(0)
+  const html = await page.content()
+  expect(html).not.toContain('wa.me')
+})
+
+test('the footer still says social is not a reservation channel', async ({ page }) => {
+  await expect(page.locator('footer')).toContainText(/not a reservation channel/i)
 })
 
 test('the three supplied accounts are real links to the right hosts', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
+  const section = page.locator('footer')
   const expected: Record<string, string> = {
     Instagram: 'https://www.instagram.com/njsbeachresort',
     LinkedIn: 'https://www.linkedin.com/company/njs-royale-beach-resort/',
@@ -69,27 +81,23 @@ test('the three supplied accounts are real links to the right hosts', async ({ p
   }
 })
 
-test('TikTok renders as a wordmark, since no approved mark exists', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
-  const tiktok = section.getByRole('link', { name: /NJS Royale on TikTok/i })
+test('TikTok is identified by its label, with a neutral glyph above', async ({ page }) => {
+  const tiktok = page.locator('footer').getByRole('link', { name: /NJS Royale on TikTok/i })
   await expect(tiktok).toContainText('TikTok')
-  // A wordmark, not an icon: no svg inside this one.
-  expect(await tiktok.locator('svg').count()).toBe(0)
+  // The glyph is a stand-in, not an imitation of the trademark — and it must
+  // not be the same one WhatsApp would use.
+  expect(await tiktok.locator('svg').count()).toBe(1)
 })
 
-test('Facebook and WhatsApp are shown but are not links', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
-  for (const label of ['Facebook', 'WhatsApp']) {
-    await expect(section.getByText(`${label}, no link supplied yet`)).toBeAttached()
-    await expect(
-      section.getByRole('link', { name: new RegExp(`NJS Royale on ${label}`, 'i') }),
-    ).toHaveCount(0)
-  }
+test('Facebook is shown awaiting its link, and is not a link', async ({ page }) => {
+  const footer = page.locator('footer')
+  await expect(footer.getByText('Facebook, no link supplied yet')).toBeAttached()
+  await expect(footer.getByRole('link', { name: /NJS Royale on Facebook/i })).toHaveCount(0)
 })
 
 test('nothing in the section is a dead or placeholder href', async ({ page }) => {
   const hrefs = await page.evaluate(() =>
-    Array.from(document.querySelectorAll('nav[aria-label="NJS Royale on social media"] a, section[aria-labelledby="social-heading"] a'))
+    Array.from(document.querySelectorAll('nav[aria-label="NJS Royale on social media"] a'))
       .map((a) => (a as HTMLAnchorElement).getAttribute('href')),
   )
   expect(hrefs.length).toBeGreaterThan(0)
@@ -103,19 +111,19 @@ test('nothing in the section is a dead or placeholder href', async ({ page }) =>
 test('the unconfirmed state is visible to a sighted reviewer and announced to a reader', async ({
   page,
 }) => {
-  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
-  await expect(section).toContainText(/supplied but unconfirmed/i)
+  const section = page.locator('footer')
   const instagram = section.getByRole('link', { name: /NJS Royale on Instagram/i })
   await expect(instagram).toHaveAttribute('title', /not yet confirmed/i)
-  await expect(instagram).toContainText('')
   await expect(
     section.getByText(/supplied but not yet confirmed \(opens in a new tab\)/i).first(),
   ).toBeAttached()
 })
 
 test('tap targets are at least 44px and the row does not overflow', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Follow NJS Royale' })
-  const links = section.getByRole('link')
+  const links = page
+    .locator('footer')
+    .getByRole('navigation', { name: 'NJS Royale on social media' })
+    .getByRole('link')
   const count = await links.count()
   expect(count).toBe(3)
   for (let i = 0; i < count; i++) {
@@ -168,7 +176,7 @@ test('the footer social row holds one line on desktop, and the button never brea
   const tops = await page
     .locator('footer nav[aria-label="NJS Royale on social media"] li')
     .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
-  expect(tops.length).toBe(5)
+  expect(tops.length).toBe(4)
   if (test.info().project.name === 'desktop') {
     expect(new Set(tops).size, 'all five cells share one row on desktop').toBe(1)
   }
@@ -180,7 +188,7 @@ test('the footer social row holds one line on desktop, and the button never brea
 
 test('the footer social row shows a label under every platform', async ({ page }) => {
   const nav = page.locator('footer').getByRole('navigation', { name: 'NJS Royale on social media' })
-  for (const label of ['Instagram', 'LinkedIn', 'TikTok', 'Facebook', 'WhatsApp']) {
+  for (const label of ['Instagram', 'LinkedIn', 'TikTok', 'Facebook']) {
     await expect(nav.getByText(label, { exact: true })).toBeVisible()
   }
 })

@@ -20,20 +20,7 @@ const info = [
   },
 ]
 
-/**
- * `children` is rendered under the contact grid and is expected to be the
- * social section.
- *
- * It arrives as a child rather than being imported here for a reason that
- * matters: this is a client component, and SocialLinks reads
- * process.env.VERCEL_ENV to decide whether to show unconfirmed accounts. Next
- * only exposes NEXT_PUBLIC_* variables to the browser, so that read would
- * evaluate to undefined in a client bundle, the gate would open, and the
- * placeholder icons meant for preview would appear on the live site. Passed
- * down from the server page, the section stays server-rendered and the gate
- * is evaluated where the variable actually exists.
- */
-export default function BookCTA({ children }: { children?: React.ReactNode }) {
+export default function BookCTA() {
   const ref = useRef(null)
   const isInView = useInView(ref, { once: true, margin: '0px 0px -60px 0px' })
 
@@ -130,8 +117,6 @@ export default function BookCTA({ children }: { children?: React.ReactNode }) {
             </div>
           ))}
         </div>
-
-        {children}
       </motion.div>
     </section>
   )

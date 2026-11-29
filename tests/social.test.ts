@@ -7,6 +7,7 @@ import {
   AWAITING_VERIFICATION,
   LIVE_SOCIAL_ACCOUNTS,
   SOCIAL_ACCOUNTS,
+  ON_HOLD_ACCOUNTS,
   SOCIAL_ENQUIRY_NOTE,
   WHATSAPP_CANDIDATE_NUMBER,
 } from '../lib/social.ts'
@@ -29,11 +30,34 @@ test('an account publishes only with both an address and a confirmation', () => 
   assert.equal([confirmed].filter((a) => a.url !== null && a.verified).length, 1)
 })
 
-test('the three buckets partition every account exactly once', () => {
-  const total = LIVE_SOCIAL_ACCOUNTS.length + AWAITING_VERIFICATION.length + AWAITING_LINK.length
+test('the buckets partition every account exactly once, held ones included', () => {
+  const total =
+    LIVE_SOCIAL_ACCOUNTS.length +
+    AWAITING_VERIFICATION.length +
+    AWAITING_LINK.length +
+    ON_HOLD_ACCOUNTS.length
   assert.equal(total, SOCIAL_ACCOUNTS.length)
-  const ids = [...LIVE_SOCIAL_ACCOUNTS, ...AWAITING_VERIFICATION, ...AWAITING_LINK].map((a) => a.id)
+  const ids = [
+    ...LIVE_SOCIAL_ACCOUNTS,
+    ...AWAITING_VERIFICATION,
+    ...AWAITING_LINK,
+    ...ON_HOLD_ACCOUNTS,
+  ].map((a) => a.id)
   assert.equal(new Set(ids).size, ids.length, 'no account appears in two buckets')
+})
+
+test('WhatsApp is held back from every surface, preview included', () => {
+  assert.deepEqual(ON_HOLD_ACCOUNTS.map((a) => a.id), ['whatsapp'])
+  const whatsapp = SOCIAL_ACCOUNTS.find((a) => a.id === 'whatsapp')!
+  assert.equal(whatsapp.onHold, true)
+  assert.match(whatsapp.blockedBy!, /Mrs\. Doris/)
+
+  // Absent from everything the UI can draw from — not merely unlinked.
+  for (const bucket of [LIVE_SOCIAL_ACCOUNTS, AWAITING_VERIFICATION, AWAITING_LINK]) {
+    assert.ok(!bucket.some((a) => a.id === 'whatsapp'), 'a held account must not reach the UI')
+  }
+  // But the number and the reason are still on record.
+  assert.equal(WHATSAPP_CANDIDATE_NUMBER, '+2347075334158')
 })
 
 // ---------------------------------------------------------------------------
@@ -78,8 +102,9 @@ test('the TikTok entry warns about the sibling brand', () => {
 // What is still missing
 // ---------------------------------------------------------------------------
 
-test('Facebook and WhatsApp carry no address, and say why', () => {
-  assert.deepEqual(AWAITING_LINK.map((a) => a.id).sort(), ['facebook', 'whatsapp'])
+test('Facebook is the only account awaiting a link, and says why', () => {
+  // WhatsApp also lacks a URL but is held, so it is not offered to the UI at all.
+  assert.deepEqual(AWAITING_LINK.map((a) => a.id), ['facebook'])
 
   const fb = SOCIAL_ACCOUNTS.find((a) => a.id === 'facebook')!
   assert.equal(fb.url, null)
@@ -129,9 +154,8 @@ test('TikTok is drawn as a wordmark, not an invented logo', () => {
 // Reservations
 // ---------------------------------------------------------------------------
 
-test('the enquiry note refuses to imply a reservation', () => {
-  assert.match(SOCIAL_ENQUIRY_NOTE, /not reservations/i)
-  assert.match(SOCIAL_ENQUIRY_NOTE, /confirm/i)
+test('the note still refuses to imply a reservation', () => {
+  assert.match(SOCIAL_ENQUIRY_NOTE, /not a reservation channel/i)
 })
 
 // ---------------------------------------------------------------------------
@@ -158,15 +182,20 @@ test('unconfirmed accounts never reach production', () => {
   assert.equal(read({ VERCEL_ENV: 'preview' }), 'true')
 })
 
-test('the social section is a server-rendered child, not imported into the client component', () => {
+test('the social row exists in the footer and nowhere else', () => {
+  // The duplicate under the enquiry section is gone. Only the footer renders it.
+  const footer = readFileSync('components/Footer.tsx', 'utf8')
+  assert.match(footer, /<SocialLinks \/>/, 'the footer renders the row')
+
+  for (const file of ['app/page.tsx', 'components/BookCTA.tsx']) {
+    const source = readFileSync(file, 'utf8')
+    assert.ok(!source.includes('SocialLinks'), `${file} must not render a second copy`)
+  }
+
+  // And BookCTA no longer takes the children prop that existed only to host it.
   const bookCta = readFileSync('components/BookCTA.tsx', 'utf8')
   assert.match(bookCta, /^'use client'/m)
-  assert.ok(
-    !bookCta.includes("from '@/components/SocialLinks'"),
-    'BookCTA must not import SocialLinks: that would pull the env read into the client bundle',
-  )
-  assert.match(bookCta, /\{children\}/)
-  assert.match(readFileSync('app/page.tsx', 'utf8'), /<SocialLinks variant="enquiry" \/>/)
+  assert.ok(!bookCta.includes('{children}'), 'the children slot is no longer needed')
 })
 
 // ---------------------------------------------------------------------------
