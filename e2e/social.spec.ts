@@ -71,6 +71,7 @@ test('the three supplied accounts are real links to the right hosts', async ({ p
     Instagram: 'https://www.instagram.com/njsbeachresort',
     LinkedIn: 'https://www.linkedin.com/company/njs-royale-beach-resort/',
     TikTok: 'https://www.tiktok.com/@njs_royale',
+    Facebook: 'https://www.facebook.com/share/1DeVSXubSJ/?mibextid=wwXIfr',
   }
   for (const [label, href] of Object.entries(expected)) {
     const link = section.getByRole('link', { name: new RegExp(`NJS Royale on ${label}`, 'i') })
@@ -89,10 +90,13 @@ test('TikTok is identified by its label, with a neutral glyph above', async ({ p
   expect(await tiktok.locator('svg').count()).toBe(1)
 })
 
-test('Facebook is shown awaiting its link, and is not a link', async ({ page }) => {
+test('Facebook is now a clickable but unconfirmed link', async ({ page }) => {
   const footer = page.locator('footer')
-  await expect(footer.getByText('Facebook, no link supplied yet')).toBeAttached()
-  await expect(footer.getByRole('link', { name: /NJS Royale on Facebook/i })).toHaveCount(0)
+  // No longer a placeholder: the share link is recorded, so it can be opened
+  // and checked. It stays unpublished until someone confirms the destination.
+  await expect(footer.getByText('Facebook, no link supplied yet')).toHaveCount(0)
+  const fb = footer.getByRole('link', { name: /NJS Royale on Facebook/i })
+  await expect(fb).toHaveAttribute('title', /not yet confirmed/i)
 })
 
 test('nothing in the section is a dead or placeholder href', async ({ page }) => {
@@ -125,7 +129,7 @@ test('tap targets are at least 44px and the row does not overflow', async ({ pag
     .getByRole('navigation', { name: 'NJS Royale on social media' })
     .getByRole('link')
   const count = await links.count()
-  expect(count).toBe(3)
+  expect(count).toBe(4)
   for (let i = 0; i < count; i++) {
     const box = await links.nth(i).boundingBox()
     expect(box!.height, `link ${i} height`).toBeGreaterThanOrEqual(44)

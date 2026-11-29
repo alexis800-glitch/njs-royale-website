@@ -64,8 +64,8 @@ test('WhatsApp is held back from every surface, preview included', () => {
 // What Marketing supplied
 // ---------------------------------------------------------------------------
 
-test('the three supplied addresses are recorded, attributed, and unconfirmed', () => {
-  const supplied = ['instagram', 'linkedin', 'tiktok'] as const
+test('all four supplied addresses are recorded, attributed, and unconfirmed', () => {
+  const supplied = ['instagram', 'linkedin', 'tiktok', 'facebook'] as const
   for (const id of supplied) {
     const a = SOCIAL_ACCOUNTS.find((x) => x.id === id)!
     assert.ok(a.url, `${id} should carry the supplied URL`)
@@ -74,7 +74,12 @@ test('the three supplied addresses are recorded, attributed, and unconfirmed', (
     // Not confirmed: a fetch cannot establish identity, so nothing here claims it.
     assert.equal(a.verified, false, `${id} must not be marked verified by a machine`)
   }
-  assert.deepEqual(AWAITING_VERIFICATION.map((a) => a.id).sort(), ['instagram', 'linkedin', 'tiktok'])
+  assert.deepEqual(AWAITING_VERIFICATION.map((a) => a.id).sort(), [
+    'facebook',
+    'instagram',
+    'linkedin',
+    'tiktok',
+  ])
   assert.deepEqual(LIVE_SOCIAL_ACCOUNTS, [], 'nothing publishes until someone confirms it')
 })
 
@@ -83,6 +88,7 @@ test('each supplied URL is the platform it claims to be', () => {
     instagram: /^https:\/\/www\.instagram\.com\//,
     linkedin: /^https:\/\/www\.linkedin\.com\/company\//,
     tiktok: /^https:\/\/www\.tiktok\.com\/@/,
+    facebook: /^https:\/\/www\.facebook\.com\//,
   }
   for (const [id, pattern] of Object.entries(expected)) {
     const a = SOCIAL_ACCOUNTS.find((x) => x.id === id)!
@@ -102,13 +108,19 @@ test('the TikTok entry warns about the sibling brand', () => {
 // What is still missing
 // ---------------------------------------------------------------------------
 
-test('Facebook is the only account awaiting a link, and says why', () => {
+test('every supplied address now has a link, so nothing is awaiting one', () => {
   // WhatsApp also lacks a URL but is held, so it is not offered to the UI at all.
-  assert.deepEqual(AWAITING_LINK.map((a) => a.id), ['facebook'])
+  assert.deepEqual(AWAITING_LINK.map((a) => a.id), [])
 
   const fb = SOCIAL_ACCOUNTS.find((a) => a.id === 'facebook')!
-  assert.equal(fb.url, null)
-  assert.match(fb.blockedBy!, /share link/i)
+  assert.ok(fb.url, 'the supplied share link is recorded')
+  // Recorded EXACTLY as supplied, tracking parameter and all: it could not be
+  // tested in either form, so trimming it would be changing an untested URL.
+  assert.equal(fb.url, 'https://www.facebook.com/share/1DeVSXubSJ/?mibextid=wwXIfr')
+  // It is a share link, not a Page URL, and remains unpublished.
+  assert.equal(fb.verified, false)
+  assert.match(fb.url!, /\/share\//)
+  assert.match(fb.blockedBy!, /could not be resolved/i)
   assert.match(fb.blockedBy!, /facebook\.com\//)
 
   const wa = SOCIAL_ACCOUNTS.find((a) => a.id === 'whatsapp')!

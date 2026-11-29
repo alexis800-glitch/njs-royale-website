@@ -110,13 +110,18 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
   },
   {
     id: 'facebook',
+    // The share link as Marketing supplied it, unaltered. It carries a
+    // `mibextid` tracking parameter that serves us no purpose and should go
+    // once the canonical Page URL arrives — but it is NOT stripped here,
+    // because the link cannot be tested in either form, and silently altering
+    // a URL somebody else verified by eye is the wrong kind of tidy.
     label: 'Facebook',
-    url: null,
+    url: 'https://www.facebook.com/share/1DeVSXubSJ/?mibextid=wwXIfr',
     handle: null,
-    suppliedBy: null,
+    suppliedBy: 'Marketing via Alex, 29 November 2026 — approved for interim use',
     verified: false,
     blockedBy:
-      'The share link itself was not passed through, so there is nothing to resolve. Needed: the Page’s own facebook.com/<pagename> or facebook.com/profile.php?id=<id> address. A share link can expire, leaks a referrer, and does not say which Page it lands on.',
+      'The destination could not be resolved. Facebook answers HTTP 400 with no Location header and no content — and returns the SAME 400 for its own facebook.com/facebook Page and for an invented share code, so the response says nothing about whether this link is valid, let alone which Page it reaches. Still wanted: the Page’s own facebook.com/<pagename> address, which does not expire, carries no tracking token, and names the Page it points to.',
     mark: 'icon',
     onHold: false,
   },
