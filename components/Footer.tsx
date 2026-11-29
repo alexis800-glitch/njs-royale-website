@@ -1,8 +1,8 @@
 import Link from 'next/link'
-import { ArrowRight, Mail, MapPin } from 'lucide-react'
+import { ArrowRight, Mail, MapPin, Phone } from 'lucide-react'
 import CookiePreferences from './CookiePreferences'
 import SocialLinks from './SocialLinks'
-import { RESORT_ADDRESS_LINES } from '@/lib/location'
+import { RESORT_ADDRESS_LINES, RESORT_PHONE_DISPLAY, RESORT_PHONE_HREF } from '@/lib/location'
 import { HAS_VISIBLE_SOCIAL, SOCIAL_ENQUIRY_NOTE } from '@/lib/social'
 
 // The footer, built to the premium reference: a single navy band, gold
@@ -115,6 +115,15 @@ export default function Footer() {
                   className="text-white/75 text-[14.5px] transition-colors duration-300 hover:text-gold font-[family-name:var(--font-inter)]"
                 >
                   info@njsbeachresort.com
+                </a>
+              </li>
+              <li className="flex items-center justify-center gap-3 lg:justify-start">
+                <Phone aria-hidden="true" size={16} strokeWidth={1.5} className="flex-shrink-0 text-gold" />
+                <a
+                  href={RESORT_PHONE_HREF}
+                  className="text-white/75 text-[14.5px] transition-colors duration-300 hover:text-gold font-[family-name:var(--font-inter)]"
+                >
+                  {RESORT_PHONE_DISPLAY}
                 </a>
               </li>
               <li className="flex items-center justify-center gap-3 lg:justify-start">

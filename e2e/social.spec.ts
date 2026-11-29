@@ -147,6 +147,10 @@ test('the redesigned footer matches the reference layout', async ({ page }) => {
   await expect(footer.getByText('Contact & Enquiries')).toBeVisible()
   await expect(footer.getByRole('link', { name: 'info@njsbeachresort.com' })).toBeVisible()
   await expect(footer.getByText('Ibeju-Lekki, Lagos State, Nigeria')).toBeVisible()
+  await expect(footer.getByRole('link', { name: '0707 533 4158' })).toHaveAttribute(
+    'href',
+    'tel:+2347075334158',
+  )
   await expect(footer.getByText('Follow NJS Royale')).toBeVisible()
   await expect(footer.getByRole('link', { name: /Enquire Now/i })).toBeVisible()
   await expect(footer.getByText('Experience Luxury by the Beach')).toBeVisible()
@@ -184,6 +188,61 @@ test('the footer social row holds one line on desktop, and the button never brea
   const button = page.locator('footer a[href="/#enquire"]')
   const box = await button.boundingBox()
   expect(box!.height, 'a two-line button would be taller than ~56px').toBeLessThanOrEqual(60)
+})
+
+test('contact details appear once, in the footer, and the phone is callable', async ({ page }) => {
+  // The grid that used to repeat these a few hundred pixels above is gone.
+  const enquiry = page.locator('#enquire')
+  await expect(enquiry).toBeVisible()
+  for (const label of ['Location', 'Telephone', 'General Enquiries']) {
+    await expect(enquiry.getByText(label, { exact: true })).toHaveCount(0)
+  }
+
+  // Each detail is now in the footer, once.
+  const footer = page.locator('footer')
+  await expect(footer.getByRole('link', { name: 'info@njsbeachresort.com' })).toHaveCount(1)
+  await expect(footer.getByRole('link', { name: '0707 533 4158' })).toHaveCount(1)
+  await expect(footer.getByText('Ibeju-Lekki, Lagos State, Nigeria')).toHaveCount(1)
+
+  // Page-wide, email and phone are unique. The address is NOT asserted unique:
+  // the Location section carries it in an <address> element and in the map
+  // panel, which is where a visitor expects to find it. The duplicate that was
+  // removed was the contact grid inside #enquire, checked above.
+  await expect(page.getByRole('link', { name: 'info@njsbeachresort.com' })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: '0707 533 4158' })).toHaveCount(1)
+
+  // The enquiry CTA, booking note and approved dates all survive.
+  await expect(enquiry.getByRole('link', { name: 'Call to Enquire' })).toBeVisible()
+  await expect(enquiry.getByRole('link', { name: 'About Phase One' })).toBeVisible()
+  await expect(enquiry).toContainText('Online booking is not yet live')
+  await expect(enquiry).toContainText('December 19, 2026')
+  await expect(enquiry).toContainText('July 23, 2027')
+})
+
+test('the enquiry section meets the footer without a gap', async ({ page }) => {
+  // Settle first. The section's content is a framer-motion fade-and-rise, so
+  // measuring before it finishes reads the pre-animation transform and
+  // understates the tail by exactly the 36px it travels.
+  const enquiry = page.locator('#enquire')
+  await settle(page, enquiry)
+
+  const gap = await page.evaluate(() => {
+    const section = document.querySelector('#enquire')!
+    const content = section.firstElementChild!
+    const sectionBottom = section.getBoundingClientRect().bottom
+    return {
+      sectionsTouch: Math.round(
+        document.querySelector('footer')!.getBoundingClientRect().top - sectionBottom,
+      ),
+      tailSpace: Math.round(sectionBottom - content.getBoundingClientRect().bottom),
+    }
+  })
+
+  expect(gap.sectionsTouch, 'the footer should begin where the section ends').toBeLessThanOrEqual(1)
+  // Breathing room, not a void. Before the grid was removed this tail was the
+  // grid plus a full py-32; it is now a single padding step.
+  expect(gap.tailSpace, 'dead space below the last line').toBeLessThanOrEqual(110)
+  expect(gap.tailSpace, 'but the section should not jam into the footer').toBeGreaterThan(40)
 })
 
 test('the footer social row shows a label under every platform', async ({ page }) => {

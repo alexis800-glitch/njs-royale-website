@@ -10,6 +10,15 @@ export const RESORT_ADDRESS_LINES = [
   'Ibeju-Lekki, Lagos State, Nigeria',
 ] as const
 
+/**
+ * The resort's enquiry line. Two forms, because they are not interchangeable:
+ * the display form is how a Nigerian guest reads it, the E.164 form is what a
+ * tel: link and the Resort schema need.
+ */
+export const RESORT_PHONE_DISPLAY = '0707 533 4158'
+export const RESORT_PHONE_E164 = '+2347075334158'
+export const RESORT_PHONE_HREF = `tel:${RESORT_PHONE_E164}`
+
 export const RESORT_COORDINATES = { latitude: 6.427361, longitude: 3.685278 } as const
 
 const COORDS = '6.427361,3.685278'
