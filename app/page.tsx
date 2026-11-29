@@ -18,6 +18,7 @@ import DigitalPlatform from '@/components/DigitalPlatform'
 import LocationMap from '@/components/LocationMap'
 import BookCTA from '@/components/BookCTA'
 import Footer from '@/components/Footer'
+import SocialLinks from '@/components/SocialLinks'
 
 export default function Home() {
   return (
@@ -43,7 +44,9 @@ export default function Home() {
       <RoadToOpening />
       <DigitalPlatform />
       <LocationMap />
-      <BookCTA />
+      <BookCTA>
+        <SocialLinks variant="enquiry" />
+      </BookCTA>
       <Footer />
     </main>
   )

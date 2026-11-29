@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import CookiePreferences from './CookiePreferences'
+import SocialLinks from './SocialLinks'
 
 // Subtle legal-link styling — deliberately lighter than the wordmark and copyright,
 // so the legal navigation never competes with the main footer content. The after:
@@ -59,6 +60,14 @@ export default function Footer() {
           <span className="hidden sm:inline text-white/20 text-[11px]" aria-hidden="true">·</span>
           <CookiePreferences className={legalLink} />
         </nav>
+      </div>
+
+      {/* Social — its own quiet line rather than a fifth item in the row
+          above, which at small desktop widths would crowd the wordmark and
+          the legal links. Renders nothing at all when there is nothing
+          confirmed to show. */}
+      <div className="mx-auto mt-8 flex max-w-6xl justify-center border-t border-white/4 pt-6">
+        <SocialLinks variant="footer" />
       </div>
     </footer>
   )
