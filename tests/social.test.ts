@@ -10,7 +10,9 @@ import {
   ON_HOLD_ACCOUNTS,
   SOCIAL_ENQUIRY_NOTE,
   WHATSAPP_CANDIDATE_NUMBER,
+  WHATSAPP_NUMBER,
 } from '../lib/social.ts'
+import { RESORT_PHONES } from '../lib/location.ts'
 
 // Guardrails for the social section.
 //
@@ -58,6 +60,7 @@ test('WhatsApp is held back from every surface, preview included', () => {
   }
   // And no number is presumed to be the WhatsApp one: the resort publishes
   // two, and neither is confirmed on WhatsApp Business.
+  assert.equal(WHATSAPP_NUMBER, null)
   assert.equal(WHATSAPP_CANDIDATE_NUMBER, null)
 })
 
@@ -129,7 +132,19 @@ test('every supplied address now has a link, so nothing is awaiting one', () => 
   assert.match(wa.blockedBy!, /WhatsApp Business/i)
 })
 
-test('no WhatsApp link exists, and no number is presumed to be the WhatsApp one', () => {
+test('WhatsApp can only ever use one of the authorised numbers', () => {
+  // Null today. The assertion that matters is the one below: whenever this is
+  // filled in, it must be one of the two numbers Mrs. Shuler authorised — not
+  // a third number someone reaches for months from now.
+  // Copied to a local first: TypeScript does not carry the null-narrowing of
+  // an imported binding into a closure.
+  const chosen = WHATSAPP_NUMBER
+  if (chosen !== null) {
+    assert.ok(
+      RESORT_PHONES.some((p) => p.e164 === chosen.e164),
+      'WhatsApp must use an authorised resort number',
+    )
+  }
   assert.equal(WHATSAPP_CANDIDATE_NUMBER, null)
 
   // Looks for an actual wa.me URL, not the word. The comments in lib/social.ts

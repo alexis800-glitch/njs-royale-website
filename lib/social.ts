@@ -29,6 +29,8 @@
 // These are plain anchors. Nothing loads from Meta, LinkedIn or TikTok until a
 // guest chooses to click.
 
+import { RESORT_PHONES, type ResortPhone } from './location.ts'
+
 export type SocialPlatformId = 'facebook' | 'instagram' | 'linkedin' | 'tiktok' | 'whatsapp'
 
 /** How the account is drawn when there is no approved brand mark. */
@@ -143,14 +145,23 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
 const DISPLAYABLE = SOCIAL_ACCOUNTS.filter((a) => !a.onHold)
 
 /**
- * Which number WhatsApp would use, once anyone knows.
+ * Which of the resort's published numbers WhatsApp will use.
  *
- * Null on purpose. The resort publishes two numbers — Restaurant Reservations
- * and General Enquiries — and neither has been confirmed as active on
- * WhatsApp Business. Naming one here would be choosing for Mrs. Doris, and
- * the whole point of the hold is that the choice has not been made.
+ * Null on purpose: neither has been confirmed as active on WhatsApp Business,
+ * and naming one would be choosing for Mrs. Doris.
+ *
+ * Typed as a ResortPhone from lib/location.ts rather than a bare string, so
+ * that whoever fills it in CANNOT reach for a third number. The instruction is
+ * to use only the appropriate approved number, and a loose string would let
+ * an old or personal line be wired to wa.me months from now with nothing to
+ * stop it. A test enforces that whatever lands here is one of RESORT_PHONES.
  */
-export const WHATSAPP_CANDIDATE_NUMBER: string | null = null
+export const WHATSAPP_NUMBER: ResortPhone | null = null
+
+/** @deprecated Read WHATSAPP_NUMBER. Kept so nothing silently reads a string. */
+export const WHATSAPP_CANDIDATE_NUMBER: string | null = WHATSAPP_NUMBER
+  ? (WHATSAPP_NUMBER as ResortPhone).e164
+  : null
 
 /** Fit to publish: supplied, and confirmed by a person. */
 export const LIVE_SOCIAL_ACCOUNTS = DISPLAYABLE.filter((a) => a.url !== null && a.verified)
