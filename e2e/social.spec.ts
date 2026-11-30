@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test'
 // The visual questions — is it discreet, does it sit well in the footer, does
 // it wrap sensibly on a phone — are answered by the screenshots. These
 // assertions cover the things a screenshot cannot: that the right links are
-// live, that unconfirmed ones are marked, that nothing is a dead link, and
+// live, that owner-confirmed ones open correctly, that nothing is a dead link, and
 // that the section never claims a reservation.
 
 const SHOTS = 'e2e/screenshots'
@@ -90,13 +90,13 @@ test('TikTok is identified by its label, with a neutral glyph above', async ({ p
   expect(await tiktok.locator('svg').count()).toBe(1)
 })
 
-test('Facebook is now a clickable but unconfirmed link', async ({ page }) => {
-  const footer = page.locator('footer')
-  // No longer a placeholder: the share link is recorded, so it can be opened
-  // and checked. It stays unpublished until someone confirms the destination.
-  await expect(footer.getByText('Facebook, no link supplied yet')).toHaveCount(0)
-  const fb = footer.getByRole('link', { name: /NJS Royale on Facebook/i })
-  await expect(fb).toHaveAttribute('title', /not yet confirmed/i)
+test('the owner-approved Facebook share link is published as a clickable link', async ({ page }) => {
+  const fb = page.locator('footer').getByRole('link', { name: /NJS Royale on Facebook/i })
+  await expect(fb).toHaveAttribute(
+    'href',
+    'https://www.facebook.com/share/1DeVSXubSJ/?mibextid=wwXIfr',
+  )
+  await expect(fb).not.toHaveAttribute('title', /not yet confirmed/i)
 })
 
 test('nothing in the section is a dead or placeholder href', async ({ page }) => {
@@ -112,15 +112,14 @@ test('nothing in the section is a dead or placeholder href', async ({ page }) =>
   expect(hrefs.some((h) => h?.includes('wa.me'))).toBe(false)
 })
 
-test('the unconfirmed state is visible to a sighted reviewer and announced to a reader', async ({
-  page,
-}) => {
-  const section = page.locator('footer')
-  const instagram = section.getByRole('link', { name: /NJS Royale on Instagram/i })
-  await expect(instagram).toHaveAttribute('title', /not yet confirmed/i)
-  await expect(
-    section.getByText(/supplied but not yet confirmed \(opens in a new tab\)/i).first(),
-  ).toBeAttached()
+test('owner-confirmed social links use their live styling, with no unconfirmed messaging', async ({ page }) => {
+  const footer = page.locator('footer')
+  for (const label of ['Instagram', 'LinkedIn', 'TikTok', 'Facebook']) {
+    const link = footer.getByRole('link', { name: new RegExp(`NJS Royale on ${label}`, 'i') })
+    await expect(link).toBeVisible()
+    await expect(link).not.toHaveAttribute('title', /not yet confirmed/i)
+  }
+  await expect(footer.getByText(/supplied but not yet confirmed/i)).toHaveCount(0)
 })
 
 test('tap targets are at least 44px and the row does not overflow', async ({ page }) => {

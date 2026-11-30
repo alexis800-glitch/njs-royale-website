@@ -1,8 +1,9 @@
 // Official NJS Royale social accounts.
 //
-// Three addresses below were supplied by Marketing on 29 November 2026. They
-// are published only when someone has confirmed they are the resort's own
-// accounts, which is a separate step from having the link.
+// Marketing supplied Instagram, LinkedIn and TikTok on 29 November 2026, and
+// Facebook's interim share URL afterward. On 30 November, the NJS owner
+// explicitly confirmed that all four belong to NJS Royale Beach Resort and
+// authorised publication. This is owner confirmation, not a platform API check.
 //
 // WHY A MACHINE CANNOT DO THAT CONFIRMATION. Verification was attempted and is
 // not possible from a server. Instagram returns HTTP 200 and an identical
@@ -20,10 +21,9 @@
 // to either. Whoever confirms these must check they are the BEACH RESORT's
 // accounts and not the event centre's.
 //
-// So confirmation is a person's job: open each link while signed in, or
-// confirm from inside the account. The preview build makes the supplied links
-// clickable precisely so that can be done in one pass; production publishes
-// only what has come back confirmed.
+// NJS owner confirmation is the publication authority. Automated bot-block
+// responses were inconclusive; the Facebook share URL is an approved interim
+// link until Marketing supplies a permanent Page URL.
 //
 // No third-party script, SDK, pixel or embed is used anywhere in this feature.
 // These are plain anchors. Nothing loads from Meta, LinkedIn or TikTok until a
@@ -77,9 +77,8 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     url: 'https://www.instagram.com/njsbeachresort',
     handle: '@njsbeachresort',
     suppliedBy: 'Marketing, 29 November 2026',
-    verified: false,
-    blockedBy:
-      'Supplied by Marketing but not yet confirmed as the beach resort’s own account. Instagram answers identically for a real handle and an invented one, so this has to be confirmed by a person signed in.',
+    verified: true,
+    blockedBy: null,
     mark: 'icon',
     onHold: false,
   },
@@ -89,9 +88,8 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     url: 'https://www.linkedin.com/company/njs-royale-beach-resort/',
     handle: 'njs-royale-beach-resort',
     suppliedBy: 'Marketing, 29 November 2026',
-    verified: false,
-    blockedBy:
-      'Supplied by Marketing but not yet confirmed. LinkedIn returns a 403 bot challenge to any automated request, so the page could not be read at all.',
+    verified: true,
+    blockedBy: null,
     mark: 'icon',
     onHold: false,
   },
@@ -101,9 +99,8 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     url: 'https://www.tiktok.com/@njs_royale',
     handle: '@njs_royale',
     suppliedBy: 'Marketing, 29 November 2026',
-    verified: false,
-    blockedBy:
-      'Supplied by Marketing but not yet confirmed, and the handle needs particular care: `njs_royale` does not name the beach resort, and NJS Royale Event Center is a separate property with its own accounts. Confirm this is the resort’s, not the event centre’s.',
+    verified: true,
+    blockedBy: null,
     // No approved TikTok mark is available and lucide ships none, so the
     // account is drawn as a wordmark rather than blocking the section or
     // inventing a logo.
@@ -121,9 +118,8 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     url: 'https://www.facebook.com/share/1DeVSXubSJ/?mibextid=wwXIfr',
     handle: null,
     suppliedBy: 'Marketing via Alex, 29 November 2026 — approved for interim use',
-    verified: false,
-    blockedBy:
-      'The destination could not be resolved. Facebook answers HTTP 400 with no Location header and no content — and returns the SAME 400 for its own facebook.com/facebook Page and for an invented share code, so the response says nothing about whether this link is valid, let alone which Page it reaches. Still wanted: the Page’s own facebook.com/<pagename> address, which does not expire, carries no tracking token, and names the Page it points to.',
+    verified: true,
+    blockedBy: null,
     mark: 'icon',
     onHold: false,
   },
@@ -163,7 +159,7 @@ export const WHATSAPP_CANDIDATE_NUMBER: string | null = WHATSAPP_NUMBER
   ? (WHATSAPP_NUMBER as ResortPhone).e164
   : null
 
-/** Fit to publish: supplied, and confirmed by a person. */
+/** Fit to publish: owner-confirmed on 30 November 2026, and not on hold. */
 export const LIVE_SOCIAL_ACCOUNTS = DISPLAYABLE.filter((a) => a.url !== null && a.verified)
 
 /**
@@ -198,10 +194,9 @@ export const SHOW_UNVERIFIED_SOCIAL = process.env.VERCEL_ENV !== 'production'
 /**
  * Whether the social section has anything to render at all.
  *
- * On production today this is FALSE — nothing is confirmed — and the footer
- * drops the entire column. Without this the footer would show the "Follow NJS
- * Royale" heading and its ornament over empty space, which is worse than not
- * having the column: it reads as a page that failed to load.
+ * The owner-confirmed accounts now render on production. If none is active in
+ * the future, the entire social column disappears rather than leaving an empty
+ * heading and ornament.
  */
 export const HAS_VISIBLE_SOCIAL =
   LIVE_SOCIAL_ACCOUNTS.length > 0 ||

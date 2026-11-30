@@ -68,23 +68,21 @@ test('WhatsApp is held back from every surface, preview included', () => {
 // What Marketing supplied
 // ---------------------------------------------------------------------------
 
-test('all four supplied addresses are recorded, attributed, and unconfirmed', () => {
-  const supplied = ['instagram', 'linkedin', 'tiktok', 'facebook'] as const
-  for (const id of supplied) {
+test('the four NJS owner-confirmed social accounts are live, while WhatsApp stays on hold', () => {
+  const approved = ['facebook', 'instagram', 'linkedin', 'tiktok']
+  for (const id of approved) {
     const a = SOCIAL_ACCOUNTS.find((x) => x.id === id)!
-    assert.ok(a.url, `${id} should carry the supplied URL`)
-    assert.match(a.url!, /^https:\/\//, `${id} must be https`)
-    assert.ok(a.suppliedBy, `${id} must record who supplied it`)
-    // Not confirmed: a fetch cannot establish identity, so nothing here claims it.
-    assert.equal(a.verified, false, `${id} must not be marked verified by a machine`)
+    assert.ok(a.url, `${id} must have a supplied URL`)
+    assert.match(a.url!, /^https:\/\//)
+    assert.ok(a.suppliedBy, `${id} must record Marketing provenance`)
+    assert.equal(a.verified, true, `${id} was confirmed by the NJS owner`)
+    assert.equal(a.onHold, false)
+    assert.equal(a.blockedBy, null)
   }
-  assert.deepEqual(AWAITING_VERIFICATION.map((a) => a.id).sort(), [
-    'facebook',
-    'instagram',
-    'linkedin',
-    'tiktok',
-  ])
-  assert.deepEqual(LIVE_SOCIAL_ACCOUNTS, [], 'nothing publishes until someone confirms it')
+  assert.deepEqual(LIVE_SOCIAL_ACCOUNTS.map((a) => a.id).sort(), approved)
+  assert.deepEqual(AWAITING_VERIFICATION, [])
+  assert.deepEqual(AWAITING_LINK, [])
+  assert.deepEqual(ON_HOLD_ACCOUNTS.map((a) => a.id), ['whatsapp'])
 })
 
 test('each supplied URL is the platform it claims to be', () => {
@@ -100,12 +98,11 @@ test('each supplied URL is the platform it claims to be', () => {
   }
 })
 
-test('the TikTok entry warns about the sibling brand', () => {
-  // NJS Royale Event Center is a separate property with its own accounts, and
-  // `njs_royale` does not name the beach resort. Whoever confirms it needs to
-  // be told to check which business it belongs to.
+test('TikTok has explicit owner confirmation despite the sibling brand risk', () => {
   const tiktok = SOCIAL_ACCOUNTS.find((a) => a.id === 'tiktok')!
-  assert.match(tiktok.blockedBy!, /Event Center/i)
+  assert.equal(tiktok.verified, true)
+  assert.equal(tiktok.handle, '@njs_royale')
+  assert.equal(tiktok.onHold, false)
 })
 
 // ---------------------------------------------------------------------------
@@ -121,11 +118,11 @@ test('every supplied address now has a link, so nothing is awaiting one', () => 
   // Recorded EXACTLY as supplied, tracking parameter and all: it could not be
   // tested in either form, so trimming it would be changing an untested URL.
   assert.equal(fb.url, 'https://www.facebook.com/share/1DeVSXubSJ/?mibextid=wwXIfr')
-  // It is a share link, not a Page URL, and remains unpublished.
-  assert.equal(fb.verified, false)
+  // The owner approved interim publication of the exact supplied share link.
+  // Replace it with a canonical Page URL when Marketing provides one.
+  assert.equal(fb.verified, true)
+  assert.equal(fb.blockedBy, null)
   assert.match(fb.url!, /\/share\//)
-  assert.match(fb.blockedBy!, /could not be resolved/i)
-  assert.match(fb.blockedBy!, /facebook\.com\//)
 
   const wa = SOCIAL_ACCOUNTS.find((a) => a.id === 'whatsapp')!
   assert.equal(wa.url, null, 'no wa.me link until the Business account is confirmed')
@@ -163,10 +160,11 @@ test('WhatsApp can only ever use one of the authorised numbers', () => {
   }
 })
 
-test('every unpublished account says what it is waiting for', () => {
-  for (const a of [...AWAITING_VERIFICATION, ...AWAITING_LINK]) {
-    assert.ok(a.blockedBy && a.blockedBy.length > 30, `${a.id} is blocked but does not say why`)
-  }
+test('no account is pending publication; the only held account has a reason', () => {
+  assert.deepEqual(AWAITING_VERIFICATION, [])
+  assert.deepEqual(AWAITING_LINK, [])
+  assert.deepEqual(ON_HOLD_ACCOUNTS.map((a) => a.id), ['whatsapp'])
+  assert.match(ON_HOLD_ACCOUNTS[0].blockedBy!, /Mrs\. Doris/)
 })
 
 // ---------------------------------------------------------------------------

@@ -1,8 +1,9 @@
 # Social media integration — Phase 1 assessment
 
-Read-only assessment accompanying the Phase 1 branch. **Nothing is activated.
-No Zoho connection exists, no customer record is created, no subscription is
-bought, no platform app is registered.**
+Phase 1 integration assessment for PR #31. **The NJS owner confirmed the four
+social account links on 30 November 2026 and approved publication.** No Zoho
+connection exists, no customer record is created, no subscription is bought,
+and no platform app is registered.
 
 Written for Alex and the marketing team.
 
@@ -10,17 +11,22 @@ Written for Alex and the marketing team.
 
 ## 1. The links, and what verification actually established
 
-Marketing supplied three addresses on 29 November 2026. They are recorded in
-`lib/social.ts`, attributed, and **not yet published**, because confirming
-that an address belongs to the resort is a different act from receiving it.
+Marketing supplied Instagram, LinkedIn and TikTok URLs on 29 November 2026 and
+the Facebook share URL afterward. On 30 November 2026, the NJS owner explicitly
+confirmed all four as belonging to NJS Royale Beach Resort and authorised them
+for publication. This is a business-owner approval, not an independent verification
+by Facebook, Instagram, LinkedIn or TikTok.
 
-| Platform | Supplied | Status |
+| Platform | Link | Publication |
 | --- | --- | --- |
-| Instagram | `instagram.com/njsbeachresort` | Recorded, unconfirmed |
-| LinkedIn | `linkedin.com/company/njs-royale-beach-resort/` | Recorded, unconfirmed |
-| TikTok | `tiktok.com/@njs_royale` | Recorded, unconfirmed — see the warning below |
-| Facebook | — | Share link not passed through |
-| WhatsApp | — | Held pending WhatsApp Business confirmation |
+| Instagram | `instagram.com/njsbeachresort` | Owner-approved |
+| LinkedIn | `linkedin.com/company/njs-royale-beach-resort/` | Owner-approved |
+| TikTok | `tiktok.com/@njs_royale` | Owner-approved as the resort account |
+| Facebook | `facebook.com/share/1DeVSXubSJ/?mibextid=wwXIfr` | Owner-approved interim share URL |
+| WhatsApp | None | On hold pending Mrs. Doris |
+
+A permanent direct Facebook Page URL remains preferable when Marketing supplies it.
+Do not change or trim the current share URL without checking its destination.
 
 ### Why a machine cannot confirm these
 
@@ -41,10 +47,9 @@ fetching would therefore mean only "this URL did not error" — which is not
 what the word should mean beside a business's identity. Independent web search
 found no corroborating reference to any of the three accounts either.
 
-So confirmation is a person's job: open each account while signed in, or
-confirm from inside it. **The preview build renders the three supplied links
-as real, clickable links precisely so this can be done in one pass.**
-Production publishes only what comes back confirmed.
+The automated responses cannot establish identity. **The NJS owner supplied the
+missing business approval on 30 November 2026.** Production may publish the four
+approved links, while WhatsApp remains on hold.
 
 ### A specific risk worth naming
 
@@ -54,29 +59,22 @@ Village), its own websites at `njsroyale.com` and `njsroyale.com.ng`, its own
 social presence, and its own logo already sitting in this repository.
 
 The TikTok handle `njs_royale` does not name the beach resort, and would suit
-the event centre at least as well. Whoever confirms these must check they
-belong to the **beach resort** and not the sibling brand. Publishing the event
-centre's TikTok under the resort's name would be a quiet, hard-to-spot error.
+the event centre at least as well. The NJS owner confirmed the supplied TikTok handle belongs to the
+**beach resort**. Any future handle changes must be reconfirmed to avoid
+confusing the resort with the Event Center.
 
 ### Still outstanding
 
-- **Facebook** — the share link itself was not passed through, so there was
-  nothing to resolve. Independent search did not locate the Page. Needed: the
-  Page's own `facebook.com/<pagename>` or `facebook.com/profile.php?id=<id>`
-  address. A share link can expire, leaks a referrer, and does not say which
-  Page it lands on.
-- **Instagram account type** — only a Professional account linked to the
-  Facebook Page can ever support messaging APIs later. Worth confirming now.
-- **WhatsApp** — held for Mrs. Doris. The resort now publishes **two**
-  numbers, Restaurant Reservations `0704 732 4244` and General Enquiries
-  `0814 308 5252`, and **neither is confirmed as active on WhatsApp
-  Business** — so there is not even a candidate to link. A `wa.me` link to a
-  number without an account sends guests nowhere. (The number previously
-  recorded here was withdrawn by Mrs. Shuler on 30 November 2026.)
-- **TikTok brand mark** — no approved asset, and `lucide-react` ships none.
-  Rather than block the section or draw a trademark from memory, TikTok now
-  renders as a tasteful wordmark. Swap in the official monochrome SVG when
-  Marketing supplies it.
+- **Facebook** — the share link is approved as an interim destination. A permanent
+  direct Page URL is preferable when Marketing provides it; the current link
+  was not independently resolvable from the server.
+- **Instagram account type** — confirm Personal / Creator / Professional and its
+  connection to the Facebook Page before attempting messaging integrations.
+- **WhatsApp** — held for Mrs. Doris. The resort publishes two authorised numbers,
+  Restaurant Reservations `0704 732 4244` and General Enquiries `0814 308 5252`.
+  Neither is confirmed as active on WhatsApp Business, so no `wa.me` link is published.
+- **TikTok brand mark** — use the existing tasteful wordmark until approved
+  official artwork is available.
 
 ---
 
@@ -219,7 +217,7 @@ These come before automated capture, not after.
 
 | Phase | What | Blocked by |
 | --- | --- | --- |
-| **1 — this branch** | Footer and enquiry links, no third-party code | Marketing's four URLs + TikTok brand SVG |
+| **1 — this branch** | Premium footer and four owner-approved social links | Approved for deployment, subject to final build checks |
 | **1b** | WhatsApp link | Official WhatsApp Business number |
 | **2** | Manual enquiry handling into Zoho CRM | Subscription, plan and admin confirmed |
 | **3** | Automated capture from social | Phase 2, plus App Review, Business Verification, DPA and a privacy-policy update |
@@ -234,7 +232,7 @@ are not tracked on our pages by this feature.
 
 ## 7. What this document does not establish
 
-- Whether any NJS social account exists, and at what address.
+- Independent platform ownership documentation and future handle changes, beyond the NJS owner's approval.
 - Whether a Zoho Social subscription exists, on what plan, administered by whom.
 - Zoho's edition and plan requirements for CRM API access and the Social↔CRM
   link, and the per-plan API limits.
