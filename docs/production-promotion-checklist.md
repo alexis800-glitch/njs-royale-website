@@ -27,7 +27,7 @@
 11. Routes 200: `/`, `/privacy`, `/robots.txt`, `/sitemap.xml`, `/icon.png`, `/apple-icon.png`, `/favicon.ico`, `/og.png`.
 12. `robots.txt` + `sitemap.xml` reference `https://www.njsbeachresort.com`; canonical on `/` = `https://www.njsbeachresort.com`.
 13. Content scan on live: no Events/weddings/conf/retreat, no Reserve Now/Check Availability, no Richland, no `info@njsroyale.com.ng`, no 253/five-star/four-signature.
-14. Contact: canonical address + phone `0707 533 4158` (`tel:+2347075334158`); no email present.
+14. Contact: canonical address + phone `0814 308 5252` (`tel:+2348143085252`); no email present.
 15. Mobile spot-check; reduced-motion spot-check (ribbon static, hero play-button).
 
 ## Rollback (if any check fails)

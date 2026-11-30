@@ -151,9 +151,13 @@ test('the redesigned footer matches the reference layout', async ({ page }) => {
   await expect(footer.getByText('Contact & Enquiries')).toBeVisible()
   await expect(footer.getByRole('link', { name: 'info@njsbeachresort.com' })).toBeVisible()
   await expect(footer.getByText('Ibeju-Lekki, Lagos State, Nigeria')).toBeVisible()
-  await expect(footer.getByRole('link', { name: '0707 533 4158' })).toHaveAttribute(
+  await expect(footer.getByRole('link', { name: '0704 732 4244' })).toHaveAttribute(
     'href',
-    'tel:+2347075334158',
+    'tel:+2347047324244',
+  )
+  await expect(footer.getByRole('link', { name: '0814 308 5252' })).toHaveAttribute(
+    'href',
+    'tel:+2348143085252',
   )
   await expect(footer.getByText('Follow NJS Royale')).toBeVisible()
   await expect(footer.getByRole('link', { name: /Enquire Now/i })).toBeVisible()
@@ -207,7 +211,8 @@ test('contact details appear once, in the footer, and the phone is callable', as
   // Each detail is now in the footer, once.
   const footer = page.locator('footer')
   await expect(footer.getByRole('link', { name: 'info@njsbeachresort.com' })).toHaveCount(1)
-  await expect(footer.getByRole('link', { name: '0707 533 4158' })).toHaveCount(1)
+  await expect(footer.getByRole('link', { name: '0704 732 4244' })).toHaveCount(1)
+  await expect(footer.getByRole('link', { name: '0814 308 5252' })).toHaveCount(1)
   await expect(footer.getByText('Ibeju-Lekki, Lagos State, Nigeria')).toHaveCount(1)
 
   // Page-wide, email and phone are unique. The address is NOT asserted unique:
@@ -215,7 +220,8 @@ test('contact details appear once, in the footer, and the phone is callable', as
   // panel, which is where a visitor expects to find it. The duplicate that was
   // removed was the contact grid inside #enquire, checked above.
   await expect(page.getByRole('link', { name: 'info@njsbeachresort.com' })).toHaveCount(1)
-  await expect(page.getByRole('link', { name: '0707 533 4158' })).toHaveCount(1)
+  // Restaurant number: footer + the dining section, and nowhere else.
+  await expect(page.getByRole('link', { name: '0704 732 4244' })).toHaveCount(2)
 
   // The enquiry CTA, booking note and approved dates all survive.
   await expect(enquiry.getByRole('link', { name: 'Call to Enquire' })).toBeVisible()
@@ -256,13 +262,20 @@ test('the telephone and email links are well formed and actionable', async ({ pa
 
   // Telephone — retained as a tel: link, which is what opens the dialler on a
   // phone and the Phone app on a Mac.
-  const phone = footer.getByRole('link', { name: '0707 533 4158' })
-  await expect(phone).toHaveAttribute('href', 'tel:+2347075334158')
+  await expect(footer.getByRole('link', { name: '0704 732 4244' })).toHaveAttribute(
+    'href',
+    'tel:+2347047324244',
+  )
+  await expect(footer.getByRole('link', { name: '0814 308 5252' })).toHaveAttribute(
+    'href',
+    'tel:+2348143085252',
+  )
 
   // The enquiry section's Call to Enquire keeps the same behaviour.
+  // Call to Enquire dials General Enquiries, not the restaurant.
   await expect(page.locator('#enquire').getByRole('link', { name: 'Call to Enquire' })).toHaveAttribute(
     'href',
-    'tel:+2347075334158',
+    'tel:+2348143085252',
   )
 
   // Email row.
@@ -302,6 +315,44 @@ test('no booking or reservation form was introduced', async ({ page }) => {
   expect(await footer.locator('form, input, select, textarea').count()).toBe(0)
   const body = (await page.textContent('body')) ?? ''
   expect(body).toContain('Online booking is not yet live')
+})
+
+test('both authorised numbers are labelled, callable, and the old one is gone', async ({
+  page,
+}) => {
+  const footer = page.locator('footer')
+  await expect(footer.getByText('Restaurant Reservations')).toBeVisible()
+  await expect(footer.getByText('General Enquiries')).toBeVisible()
+  await expect(footer.getByRole('link', { name: '0704 732 4244' })).toHaveAttribute(
+    'href',
+    'tel:+2347047324244',
+  )
+  await expect(footer.getByRole('link', { name: '0814 308 5252' })).toHaveAttribute(
+    'href',
+    'tel:+2348143085252',
+  )
+
+  // The withdrawn number must not appear anywhere in the rendered page.
+  const html = await page.content()
+  expect(html).not.toContain('533 4158')
+  expect(html).not.toContain('7075334158')
+})
+
+test('the restaurant number appears in the dining section, kept apart from rooms', async ({
+  page,
+}) => {
+  const dining = page.locator('#amenities')
+  const link = dining.getByRole('link', { name: '0704 732 4244' })
+  await expect(link).toHaveAttribute('href', 'tel:+2347047324244')
+  await expect(dining.getByText('Restaurant Reservations')).toBeVisible()
+  // Requirement 7: dining reservations are not guest-room reservations.
+  await expect(dining).toContainText('Dining reservations only')
+  await expect(dining).toContainText('July 23, 2027')
+  // And no booking widget was introduced.
+  expect(await dining.locator('form, input, select, textarea').count()).toBe(0)
+
+  // Stated once in this section, not sprinkled through it.
+  await expect(dining.getByRole('link', { name: '0704 732 4244' })).toHaveCount(1)
 })
 
 test('the footer social row shows a label under every platform', async ({ page }) => {

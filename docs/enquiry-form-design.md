@@ -46,8 +46,8 @@ Layered, privacy-friendly, no external captcha that sets tracking cookies unless
 
 ## 6. Success / error UX
 - **Submitting:** button disabled + spinner + "Sending…"; prevent double-submit.
-- **Success:** inline confirmation panel (no redirect): *"Thank you — we've received your enquiry and will call you back. For anything urgent, call 0707 533 4158."* Clear the form; move focus to the confirmation for screen readers (`role="status"`).
-- **Error:** non-destructive inline message preserving entered values: *"Something went wrong. Please try again, or call us on 0707 533 4158."* Never lose the user's input.
+- **Success:** inline confirmation panel (no redirect): *"Thank you — we've received your enquiry and will call you back. For anything urgent, call 0814 308 5252."* Clear the form; move focus to the confirmation for screen readers (`role="status"`).
+- **Error:** non-destructive inline message preserving entered values: *"Something went wrong. Please try again, or call us on 0814 308 5252."* Never lose the user's input.
 - All states must be keyboard- and screen-reader-accessible and respect `prefers-reduced-motion`.
 
 ## 7. Design language

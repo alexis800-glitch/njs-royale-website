@@ -3,7 +3,7 @@
 import { useRef } from 'react'
 import Image from 'next/image'
 import { motion, useInView } from 'framer-motion'
-import { RESORT_PHONE_HREF } from '@/lib/location'
+import { PRIMARY_CONTACT_PHONE } from '@/lib/location'
 
 // The location, telephone and email grid that used to close this section has
 // moved to the footer, which now carries every contact detail in one place.
@@ -66,7 +66,7 @@ export default function BookCTA() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md justify-center">
             <a
-              href={RESORT_PHONE_HREF}
+              href={PRIMARY_CONTACT_PHONE.href}
               className="w-full sm:w-auto sm:min-w-[210px] text-center bg-gold text-navy px-6 py-[14px] text-[12px] uppercase tracking-[0.08em] font-medium hover:bg-white transition-colors duration-300 font-[family-name:var(--font-inter)]"
             >
               Call to Enquire

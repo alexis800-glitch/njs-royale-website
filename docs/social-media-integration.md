@@ -67,10 +67,12 @@ centre's TikTok under the resort's name would be a quiet, hard-to-spot error.
   Page it lands on.
 - **Instagram account type** — only a Professional account linked to the
   Facebook Page can ever support messaging APIs later. Worth confirming now.
-- **WhatsApp** — `+234 707 533 4158` is recorded as the official enquiry
-  number and deliberately **not** turned into a `wa.me` link, pending
-  confirmation that it is active on WhatsApp Business. A link to a number
-  without an account sends guests nowhere.
+- **WhatsApp** — held for Mrs. Doris. The resort now publishes **two**
+  numbers, Restaurant Reservations `0704 732 4244` and General Enquiries
+  `0814 308 5252`, and **neither is confirmed as active on WhatsApp
+  Business** — so there is not even a candidate to link. A `wa.me` link to a
+  number without an account sends guests nowhere. (The number previously
+  recorded here was withdrawn by Mrs. Shuler on 30 November 2026.)
 - **TikTok brand mark** — no approved asset, and `lucide-react` ships none.
   Rather than block the section or draw a trademark from memory, TikTok now
   renders as a tasteful wordmark. Swap in the official monochrome SVG when

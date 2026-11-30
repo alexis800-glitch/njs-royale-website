@@ -15,7 +15,7 @@ No blocking defects found. No code changes were required; the branch was already
 | Navigation | ✅ Home, About, Daycation, Rooms & Suites, Dining, Wellness, Gallery, Contact — no Events |
 | Internal anchors | ✅ all hash targets resolve (about, daycation, rooms, amenities, experiences, gallery, enquire, opening, rooftop) |
 | Internal routes | ✅ `/` and `/privacy` |
-| Phone links | ✅ all `tel:+2347075334158`; visible `0707 533 4158` |
+| Phone links | ✅ all `tel:+2348143085252`; visible `0814 308 5252` |
 | Hero | ✅ video hero preserved; reduced-motion shows manual "Play video" button |
 | Announcement ribbon | ✅ navy/gold/ivory; motion-safe marquee; static + centred under `prefers-reduced-motion`; `sr-only` text for AT; mobile-readable |
 | Daycation | ✅ authentic NJS sunset image (`njs-hero-sunset-poster.jpg`, pre-existing); "Opening this December" badge; Thu–Sun; leisure park/lounge/pool |
@@ -26,7 +26,7 @@ No blocking defects found. No code changes were required; the branch was already
 | Footer | ✅ "Privacy Policy" link → `/privacy`; no dead Events/Terms links |
 | SEO metadata | ✅ title, description, canonical → `https://www.njsbeachresort.com`, OG + Twitter |
 | robots / sitemap | ✅ `/robots.txt` + `/sitemap.xml` reference www canonical |
-| JSON-LD | ✅ exactly one `@type: Resort` (name, url, `+2347075334158`, canonical PostalAddress, og image; no email/rating/price) |
+| JSON-LD | ✅ exactly one `@type: Resort` (name, url, `+2348143085252`, canonical PostalAddress, og image; no email/rating/price) |
 | Favicon / OG assets | ✅ branded favicon/icon/apple-icon + `og.png` from official crest |
 | Image alt text | ✅ every `<Image>`/`<img>` has alt |
 | Reduced motion | ✅ ribbon static; hero autoplay suppressed with play control |

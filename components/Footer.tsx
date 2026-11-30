@@ -7,8 +7,7 @@ import {
   RESORT_EMAIL,
   RESORT_EMAIL_HREF,
   RESORT_ENQUIRY_MAILTO,
-  RESORT_PHONE_DISPLAY,
-  RESORT_PHONE_HREF,
+  RESORT_PHONES,
 } from '@/lib/location'
 import { HAS_VISIBLE_SOCIAL, SOCIAL_ENQUIRY_NOTE } from '@/lib/social'
 
@@ -80,7 +79,7 @@ export default function Footer() {
       <div className="relative mx-auto max-w-7xl px-6 py-12 sm:px-10 sm:py-14">
         <div className="flex flex-col divide-y divide-gold/15 lg:flex-row lg:items-center lg:divide-x lg:divide-y-0 lg:divide-gold/20">
           {/* ── Brand ─────────────────────────────────────────────── */}
-          <div className="pb-9 text-center lg:w-[22%] lg:shrink-0 lg:pb-0 lg:pr-6 lg:text-left">
+          <div className="pb-9 text-center lg:w-[21%] lg:shrink-0 lg:pb-0 lg:pr-6 lg:text-left">
             <div className="flex flex-col items-center gap-3 lg:items-start">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -112,7 +111,7 @@ export default function Footer() {
           </div>
 
           {/* ── Contact ───────────────────────────────────────────── */}
-          <div className="py-9 text-center lg:w-[20%] lg:shrink-0 lg:px-6 lg:py-0 lg:text-left">
+          <div className="py-9 text-center lg:w-[24%] lg:shrink-0 lg:px-6 lg:py-0 lg:text-left">
             <p className={eyebrow}>Contact &amp; Enquiries</p>
             <ul className="mt-5 space-y-3.5">
               <li className="flex items-center justify-center gap-3 lg:justify-start">
@@ -124,15 +123,35 @@ export default function Footer() {
                   {RESORT_EMAIL}
                 </a>
               </li>
-              <li className="flex items-center justify-center gap-3 lg:justify-start">
-                <Phone aria-hidden="true" size={16} strokeWidth={1.5} className="flex-shrink-0 text-gold" />
-                <a
-                  href={RESORT_PHONE_HREF}
-                  className="text-white/75 text-[14.5px] transition-colors duration-300 hover:text-gold font-[family-name:var(--font-inter)]"
+              {/* Two numbers, each labelled. They ring different places, so a
+                  bare pair of digits would leave a guest guessing which to
+                  call. The label sits above the number rather than beside it,
+                  which keeps the column narrow enough for the four-column
+                  layout at desktop. */}
+              {RESORT_PHONES.map((line) => (
+                <li
+                  key={line.e164}
+                  className="flex items-start justify-center gap-3 lg:justify-start"
                 >
-                  {RESORT_PHONE_DISPLAY}
-                </a>
-              </li>
+                  <Phone
+                    aria-hidden="true"
+                    size={16}
+                    strokeWidth={1.5}
+                    className="mt-[3px] flex-shrink-0 text-gold"
+                  />
+                  <span className="text-left">
+                    <span className="block text-white/45 text-[10px] uppercase tracking-[0.16em] font-[family-name:var(--font-inter)]">
+                      {line.label}
+                    </span>
+                    <a
+                      href={line.href}
+                      className="text-white/75 text-[14.5px] transition-colors duration-300 hover:text-gold font-[family-name:var(--font-inter)]"
+                    >
+                      {line.display}
+                    </a>
+                  </span>
+                </li>
+              ))}
               <li className="flex items-center justify-center gap-3 lg:justify-start">
                 <MapPin aria-hidden="true" size={16} strokeWidth={1.5} className="flex-shrink-0 text-gold" />
                 <span className="text-white/75 text-[14.5px] font-[family-name:var(--font-inter)]">
@@ -165,7 +184,7 @@ export default function Footer() {
           )}
 
           {/* ── Call to action ────────────────────────────────────── */}
-          <div className="pt-9 text-center lg:w-[20%] lg:shrink-0 lg:pl-6 lg:pt-0">
+          <div className="pt-9 text-center lg:w-[19%] lg:shrink-0 lg:pl-6 lg:pt-0">
             {/* An email action, not a jump link. The navbar's ENQUIRE still
                 scrolls to the enquiry section; this one opens a message, which
                 is the useful thing to offer someone who has read to the foot

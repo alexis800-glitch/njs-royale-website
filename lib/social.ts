@@ -133,7 +133,7 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
     suppliedBy: null,
     verified: false,
     blockedBy:
-      'Held by instruction until Mrs. Doris confirms the official WhatsApp Business number. +234 707 533 4158 is the official enquiry number, but it is not yet confirmed as active on WhatsApp Business, and a wa.me link to a number without an account sends guests nowhere. Hidden from the preview as well, so the platform name does not appear before that decision.',
+      'Held by instruction until Mrs. Doris confirms the official WhatsApp Business number. The resort publishes two numbers and neither is confirmed as active on WhatsApp Business, so there is not even a candidate to link \u2014 and a wa.me link to a number without an account sends guests nowhere. Hidden from the preview as well, so the platform name does not appear before that decision.',
     mark: 'icon',
     onHold: true,
   },
@@ -143,11 +143,14 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
 const DISPLAYABLE = SOCIAL_ACCOUNTS.filter((a) => !a.onHold)
 
 /**
- * The enquiry number, recorded so it is not lost, and deliberately NOT turned
- * into a wa.me link. Publishing waits on confirmation that the number is
- * active on WhatsApp Business.
+ * Which number WhatsApp would use, once anyone knows.
+ *
+ * Null on purpose. The resort publishes two numbers — Restaurant Reservations
+ * and General Enquiries — and neither has been confirmed as active on
+ * WhatsApp Business. Naming one here would be choosing for Mrs. Doris, and
+ * the whole point of the hold is that the choice has not been made.
  */
-export const WHATSAPP_CANDIDATE_NUMBER = '+2347075334158'
+export const WHATSAPP_CANDIDATE_NUMBER: string | null = null
 
 /** Fit to publish: supplied, and confirmed by a person. */
 export const LIVE_SOCIAL_ACCOUNTS = DISPLAYABLE.filter((a) => a.url !== null && a.verified)

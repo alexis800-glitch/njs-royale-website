@@ -56,8 +56,9 @@ test('WhatsApp is held back from every surface, preview included', () => {
   for (const bucket of [LIVE_SOCIAL_ACCOUNTS, AWAITING_VERIFICATION, AWAITING_LINK]) {
     assert.ok(!bucket.some((a) => a.id === 'whatsapp'), 'a held account must not reach the UI')
   }
-  // But the number and the reason are still on record.
-  assert.equal(WHATSAPP_CANDIDATE_NUMBER, '+2347075334158')
+  // And no number is presumed to be the WhatsApp one: the resort publishes
+  // two, and neither is confirmed on WhatsApp Business.
+  assert.equal(WHATSAPP_CANDIDATE_NUMBER, null)
 })
 
 // ---------------------------------------------------------------------------
@@ -128,8 +129,8 @@ test('every supplied address now has a link, so nothing is awaiting one', () => 
   assert.match(wa.blockedBy!, /WhatsApp Business/i)
 })
 
-test('the enquiry number is recorded but never turned into a link', () => {
-  assert.equal(WHATSAPP_CANDIDATE_NUMBER, '+2347075334158')
+test('no WhatsApp link exists, and no number is presumed to be the WhatsApp one', () => {
+  assert.equal(WHATSAPP_CANDIDATE_NUMBER, null)
 
   // Looks for an actual wa.me URL, not the word. The comments in lib/social.ts
   // discuss wa.me at length to explain why there is no link yet, and banning
@@ -139,9 +140,11 @@ test('the enquiry number is recorded but never turned into a link', () => {
     assert.doesNotMatch(readFileSync(file, 'utf8'), waUrl, `${file} must not build a WhatsApp link yet`)
   }
 
-  // And the number itself must not be sitting in a url field.
+  // And no published number may sit in a url field.
   for (const a of SOCIAL_ACCOUNTS) {
-    assert.ok(!a.url?.includes('7075334158'), `${a.id} must not link the enquiry number`)
+    for (const digits of ['7047324244', '8143085252']) {
+      assert.ok(!a.url?.includes(digits), `${a.id} must not link a telephone number`)
+    }
   }
 })
 

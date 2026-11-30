@@ -196,7 +196,7 @@ export default function TermsOfService() {
             <br />
             Mosere-Kogo Village, via Eko Akete, Ibeju-Lekki, Lagos State, Nigeria
             <br />
-            Telephone: <a href="tel:+2347075334158" className="text-gold hover:text-white transition-colors">0707 533 4158</a>
+            Telephone: <a href="tel:+2348143085252" className="text-gold hover:text-white transition-colors">0814 308 5252</a>
             <br />
             Email: <a href="mailto:info@njsbeachresort.com" className="text-gold hover:text-white transition-colors">info@njsbeachresort.com</a>
           </p>

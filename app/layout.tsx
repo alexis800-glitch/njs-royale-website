@@ -5,6 +5,7 @@ import ConsentProvider from '@/components/consent/ConsentProvider'
 import ConsentBanner from '@/components/consent/ConsentBanner'
 import MetaPixel from '@/components/meta/MetaPixel'
 import { MAP_LINK_URL, RESORT_COORDINATES } from '@/lib/location'
+import { PRIMARY_CONTACT_PHONE } from '@/lib/location'
 import { OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo'
 
 const cormorant = Cormorant_Garamond({
@@ -79,7 +80,10 @@ const resortSchema = {
   name: SITE_NAME,
   description: DESCRIPTION,
   url: SITE_URL,
-  telephone: '+2347075334158',
+  // General Enquiries. Schema.org allows one telephone here, and the
+  // restaurant line belongs to the dining section rather than to the resort
+  // as a whole.
+  telephone: PRIMARY_CONTACT_PHONE.e164,
   email: 'info@njsbeachresort.com',
   image: `${SITE_URL}/og.png`,
   address: {
