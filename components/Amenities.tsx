@@ -2,7 +2,8 @@
 
 import { useRef } from 'react'
 import { motion, useInView } from 'framer-motion'
-import { Waves, Leaf, UtensilsCrossed, Umbrella, Sun, BellRing } from 'lucide-react'
+import { Waves, Leaf, UtensilsCrossed, Umbrella, Sun, BellRing, Phone } from 'lucide-react'
+import { PHONE_RESTAURANT } from '@/lib/location'
 
 const amenities = [
   {
@@ -98,6 +99,32 @@ export default function Amenities() {
             </motion.div>
           ))}
         </motion.div>
+
+        {/* The restaurant line, stated once and only here. It sits under the
+            grid rather than inside the Signature Dining card: the cards are a
+            uniform, non-interactive set, and a link in one of them would
+            break both the pattern and the hover behaviour.
+
+            The note below it is not padding. Restaurant reservations and
+            guest-room reservations are different things, and guest rooms do
+            not open until 23 July 2027 — a guest who rings this number about
+            a room should not have been led to expect one. */}
+        <div className="mt-16 text-center">
+          <p className="text-gold text-[10px] uppercase tracking-[3px] font-[family-name:var(--font-inter)]">
+            {PHONE_RESTAURANT.label}
+          </p>
+          <a
+            href={PHONE_RESTAURANT.href}
+            className="mt-2 inline-flex min-h-[44px] items-center justify-center gap-2.5 font-[family-name:var(--font-cormorant)] text-navy text-[26px] transition-colors duration-300 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F0E8]"
+          >
+            <Phone aria-hidden="true" size={18} strokeWidth={1.5} className="text-gold" />
+            {PHONE_RESTAURANT.display}
+          </a>
+          <p className="mx-auto mt-2 max-w-sm text-navy/45 text-[12px] italic leading-relaxed font-[family-name:var(--font-inter)]">
+            Dining reservations only. Guest rooms and accommodation open with Phase Two on July 23,
+            2027.
+          </p>
+        </div>
       </div>
     </section>
   )

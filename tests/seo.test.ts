@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { CAREERS, APPLICATIONS_CLOSED, isJobOpen } from '../lib/careers.ts'
+import { PRIMARY_CONTACT_PHONE, RESORT_PHONES } from '../lib/location.ts'
 import { OG_IMAGE, ROUTE_LAST_MODIFIED, SITE_OPEN_GRAPH, SITE_NAME, SITE_URL } from '../lib/seo.ts'
 
 // SEO guardrails.
@@ -144,4 +146,52 @@ test('the canonical host is the custom domain, never a deployment URL', () => {
   assert.doesNotMatch(SITE_URL, /vercel\.app/)
   assert.match(SITE_URL, /^https:\/\//)
   assert.doesNotMatch(SITE_URL, /\/$/, 'no trailing slash, or every URL doubles it')
+})
+
+// ---------------------------------------------------------------------------
+// Telephone numbers
+// ---------------------------------------------------------------------------
+
+test('only the two authorised telephone numbers exist, and the withdrawn one cannot return', () => {
+  const files: string[] = []
+  const skip = new Set(['node_modules', '.next', '.git', 'test-results', 'playwright-report'])
+  const walk = (d: string) => {
+    for (const entry of readdirSync(d)) {
+      if (skip.has(entry)) continue
+      const path = join(d, entry)
+      if (statSync(path).isDirectory()) walk(path)
+      // This file is excluded for one reason only: the regex below spells the
+      // withdrawn number out, so the guard would always match itself. Nothing
+      // else is exempt, and a number hidden here would not be public-facing
+      // anyway.
+      else if (
+        /\.(ts|tsx|js|jsx|md|json)$/.test(path) &&
+        !path.endsWith('package-lock.json') &&
+        !path.endsWith('seo.test.ts')
+      )
+        files.push(path)
+    }
+  }
+  walk('.')
+  assert.ok(files.length > 50, 'expected to scan the whole project')
+
+  // Mrs. Shuler withdrew this number on 30 November 2026. Every digit form of
+  // it, so a reformatted copy cannot slip back in.
+  const withdrawn = /0707[\s-]?533[\s-]?4158|\+?234[\s-]?707[\s-]?533[\s-]?4158|07075334158|2347075334158/
+  const offenders = files.filter((f) => withdrawn.test(readFileSync(f, 'utf8')))
+  assert.deepEqual(offenders, [], 'the withdrawn telephone number must not appear anywhere')
+})
+
+test('the two authorised numbers convert to E.164 correctly', () => {
+  for (const line of RESORT_PHONES) {
+    // A Nigerian national number: leading 0 dropped, +234 prefixed.
+    const national = line.display.replace(/\s/g, '')
+    assert.match(national, /^0\d{10}$/, `${line.label} display should be 11 national digits`)
+    assert.equal(line.e164, `+234${national.slice(1)}`, `${line.label} E.164 mismatch`)
+    assert.equal(line.href, `tel:${line.e164}`)
+    assert.ok(line.label.length > 3)
+  }
+  assert.deepEqual(RESORT_PHONES.map((p) => p.display), ['0704 732 4244', '0814 308 5252'])
+  // The general contact point is the enquiries line, never the restaurant.
+  assert.equal(PRIMARY_CONTACT_PHONE.display, '0814 308 5252')
 })

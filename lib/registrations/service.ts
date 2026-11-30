@@ -98,7 +98,7 @@ function storageUnavailable(): ServiceResponse {
       ok: false,
       errors: {},
       message:
-        'We could not save your registration just now. Please try again, or call us on 0707 533 4158.',
+        'We could not save your registration just now. Please try again, or call us on 0814 308 5252.',
     },
   }
 }
@@ -173,7 +173,7 @@ export async function handleRegistration(
           ok: false,
           errors: {},
           message:
-            'Several registrations have already been sent from this connection. Please try again later, or call us on 0707 533 4158.',
+            'Several registrations have already been sent from this connection. Please try again later, or call us on 0814 308 5252.',
         },
       }
     }

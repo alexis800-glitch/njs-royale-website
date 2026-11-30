@@ -30,7 +30,7 @@ type ApiResponse = {
 }
 
 const GENERIC_ERROR =
-  'Something went wrong and your registration was not saved. Please try again, or call us on 0707 533 4158.'
+  'Something went wrong and your registration was not saved. Please try again, or call us on 0814 308 5252.'
 
 function newUuid(): string {
   const webCrypto = globalThis.crypto

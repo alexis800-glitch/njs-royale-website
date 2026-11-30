@@ -3,29 +3,21 @@
 import { useRef } from 'react'
 import Image from 'next/image'
 import { motion, useInView } from 'framer-motion'
-import { Mail, MapPin, Phone } from 'lucide-react'
+import { PRIMARY_CONTACT_PHONE } from '@/lib/location'
 
-const info = [
-  {
-    Icon: MapPin,
-    label: 'Location',
-    value: 'Mosere-Kogo Village, via Eko Akete, Ibeju-Lekki, Lagos State, Nigeria',
-  },
-  { Icon: Phone, label: 'Telephone', value: '0707 533 4158', href: 'tel:+2347075334158' },
-  {
-    Icon: Mail,
-    label: 'General Enquiries',
-    value: 'info@njsbeachresort.com',
-    href: 'mailto:info@njsbeachresort.com',
-  },
-]
+// The location, telephone and email grid that used to close this section has
+// moved to the footer, which now carries every contact detail in one place.
+// Repeating them a few hundred pixels apart made the page look unfinished.
 
 export default function BookCTA() {
   const ref = useRef(null)
   const isInView = useInView(ref, { once: true, margin: '0px 0px -60px 0px' })
 
+  // pb is lighter than pt on purpose: with the contact grid gone this section
+  // ends on a short italic line, and a full py-32 beneath it left a visible
+  // gap before the footer's gold rule. The top rhythm is unchanged.
   return (
-    <section id="enquire" className="bg-[#0A1628] py-32 px-8">
+    <section id="enquire" className="bg-[#0A1628] px-8 pt-32 pb-24">
       <motion.div
         ref={ref}
         initial={{ opacity: 0, y: 36 }}
@@ -74,7 +66,7 @@ export default function BookCTA() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md justify-center">
             <a
-              href="tel:+2347075334158"
+              href={PRIMARY_CONTACT_PHONE.href}
               className="w-full sm:w-auto sm:min-w-[210px] text-center bg-gold text-navy px-6 py-[14px] text-[12px] uppercase tracking-[0.08em] font-medium hover:bg-white transition-colors duration-300 font-[family-name:var(--font-inter)]"
             >
               Call to Enquire
@@ -88,35 +80,10 @@ export default function BookCTA() {
           </div>
         </div>
 
-        <p className="text-white/30 text-[11px] text-center leading-relaxed font-[family-name:var(--font-inter)] mb-12 italic">
+        <p className="text-white/30 text-[11px] text-center leading-relaxed font-[family-name:var(--font-inter)] italic">
           Online booking is not yet live. Accommodation opens with Phase Two on July 23, 2027;
           enquiries are warmly welcomed now.
         </p>
-
-        <div className="border-t border-white/7 pt-12 grid gap-8 sm:grid-cols-2 max-w-2xl mx-auto">
-          {info.map(({ Icon, label, value, href }) => (
-            <div key={label} className="text-center">
-              <div className="flex justify-center mb-3">
-                <Icon size={18} strokeWidth={1.25} className="text-gold/60" />
-              </div>
-              <div className="text-white/45 text-[10px] uppercase tracking-[2px] mb-1 font-[family-name:var(--font-inter)]">
-                {label}
-              </div>
-              <div className="text-white/55 text-sm font-[family-name:var(--font-inter)]">
-                {href ? (
-                  <a
-                    href={href}
-                    className="inline-flex items-center min-h-[44px] -my-[13.5px] hover:text-gold transition-colors duration-300"
-                  >
-                    {value}
-                  </a>
-                ) : (
-                  value
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
       </motion.div>
     </section>
   )

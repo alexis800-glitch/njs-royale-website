@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { motion, useInView } from 'framer-motion'
 import { Building2, CalendarDays, Waves } from 'lucide-react'
 import { PHASE_ONE_DATE, PHASE_ONE_INCLUDES, PHASE_TWO_DATE } from '@/lib/opening'
+import { PRIMARY_CONTACT_PHONE } from '@/lib/location'
 
 // Phase One of the two-phase opening.
 //
@@ -109,7 +110,7 @@ export default function PhaseOne() {
               Enquire
             </a>
             <a
-              href="tel:+2347075334158"
+              href={PRIMARY_CONTACT_PHONE.href}
               className="inline-flex items-center justify-center text-center border border-navy/30 text-navy px-7 py-[14px] text-[12px] uppercase tracking-[0.08em] font-medium hover:border-gold hover:text-gold transition-colors duration-300 font-[family-name:var(--font-inter)]"
             >
               Call Us

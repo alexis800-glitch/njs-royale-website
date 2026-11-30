@@ -105,7 +105,7 @@ export async function POST(request: Request) {
       ok: false,
       errors: {},
       message:
-        'Registration is temporarily unavailable. Please try again shortly, or call us on 0707 533 4158.',
+        'Registration is temporarily unavailable. Please try again shortly, or call us on 0814 308 5252.',
     })
   }
 
@@ -147,7 +147,7 @@ export async function POST(request: Request) {
       ok: false,
       errors: {},
       message:
-        'We could not save your registration just now. Please try again, or call us on 0707 533 4158.',
+        'We could not save your registration just now. Please try again, or call us on 0814 308 5252.',
     })
   }
 
