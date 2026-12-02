@@ -56,6 +56,8 @@ export default function GateConsole() {
   const [busy, setBusy] = useState(false)
   const [admitCount, setAdmitCount] = useState(1)
   const [signInError, setSignInError] = useState<string | null>(null)
+  const [role, setRole] = useState<string | null>(null)
+  const [checking, setChecking] = useState(true)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const send = useCallback(
@@ -89,6 +91,43 @@ export default function GateConsole() {
     },
     [busy, clear, gateId, key, payload],
   )
+
+  // Confirm the key BEFORE showing the console.
+  //
+  // Without this, a mistyped key showed a working-looking console and failed
+  // only on the first scan — with a guest standing at the gate. Staff need to
+  // learn they are not signed in while they still have time to do something
+  // about it.
+  useEffect(() => {
+    if (!key) {
+      setChecking(false)
+      return
+    }
+    let cancelled = false
+    setChecking(true)
+    fetch('/api/ticketing/session', { headers: staffHeaders(key), cache: 'no-store' })
+      .then(async (response) => {
+        if (cancelled) return
+        if (!response.ok) {
+          setSignInError('That key was not accepted.')
+          setRole(null)
+          clear()
+          return
+        }
+        const body = await response.json()
+        setRole(body.role ?? null)
+        setSignInError(null)
+      })
+      .catch(() => {
+        if (!cancelled) setSignInError('We could not reach the server to check that key.')
+      })
+      .finally(() => {
+        if (!cancelled) setChecking(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [key, clear])
 
   // Camera scanning, where the browser provides a detector. Progressive
   // enhancement: absent support, the typed field is the whole interface.
@@ -153,13 +192,20 @@ export default function GateConsole() {
     }
   }, [scanning, cameraSupported])
 
-  if (!ready) return null
-  if (!key) {
+  if (!ready || checking) return null
+  if (!key || !role) {
     return <StaffSignIn title="Entrance Console" onSubmit={store} error={signInError} />
   }
 
   const checked = outcome && outcome.ok ? outcome : null
   const isTable = checked ? checked.admits > 1 : false
+
+  // A ticket with no admissions left is a REFUSAL, even though looking it up
+  // succeeded. Rendering it as a neutral "6 of 6 admitted" panel with no Admit
+  // button technically told the operator the truth, but at a gate, at night,
+  // with a queue behind the guest, it reads as "fine". A used ticket has to
+  // look like a stop.
+  const spent = checked !== null && checked.action === 'check' && checked.remaining <= 0
 
   return (
     <>
@@ -238,7 +284,7 @@ export default function GateConsole() {
 
           {/* ── Outcome ──────────────────────────────────────────────────── */}
           {outcome ? (
-            outcome.ok ? (
+            outcome.ok && !spent ? (
               <Panel
                 className={`mt-6 p-7 ${
                   outcome.action === 'admit' ? 'border-[#6FBF8B]/60 bg-[#06160E]' : 'border-gold/50'
@@ -258,6 +304,7 @@ export default function GateConsole() {
                     <p className="mt-2 font-mono text-[12px] text-white/50">{outcome.serial}</p>
                     <p
                       role="status"
+                      aria-label="Ticket outcome"
                       className="mt-4 text-white text-[15px] leading-snug font-[family-name:var(--font-inter)]"
                     >
                       {outcome.action === 'admit'
@@ -301,16 +348,26 @@ export default function GateConsole() {
               <Panel className="mt-6 border-[#ffb4a8]/60 bg-[#1A0A08] p-7">
                 <div className="flex items-start gap-3">
                   <XCircle aria-hidden="true" className="mt-0.5 h-6 w-6 flex-shrink-0 text-[#ffb4a8]" />
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p
                       role="alert"
+                      aria-label="Ticket refused"
                       className="font-[family-name:var(--font-cormorant)] text-[26px] leading-tight text-[#ffb4a8]"
                     >
                       Do not admit
                     </p>
                     <p className="mt-3 text-white/80 text-[15px] leading-snug font-[family-name:var(--font-inter)]">
-                      {outcome.message}
+                      {outcome.ok
+                        ? outcome.admits === 1
+                          ? 'That ticket has already been used.'
+                          : `Every admission on that ticket has been used — all ${outcome.admits} guests are already in.`
+                        : outcome.message}
                     </p>
+                    {outcome.ok ? (
+                      <p className="mt-4 border-t border-white/10 pt-4 font-mono text-[12px] text-white/45">
+                        {outcome.serial} &middot; {outcome.category}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               </Panel>

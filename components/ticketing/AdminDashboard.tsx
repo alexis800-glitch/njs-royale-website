@@ -118,6 +118,8 @@ export default function AdminDashboard() {
   }, [key, load])
 
   if (!ready) return null
+  // A rejected key clears itself in `load`, so this also covers a key that was
+  // valid when it was stored and has since been rotated.
   if (!key) {
     return <StaffSignIn title="Ticketing Dashboard" onSubmit={store} error={error} />
   }

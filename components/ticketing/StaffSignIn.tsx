@@ -51,6 +51,7 @@ export default function StaffSignIn({
             {error ? (
               <p
                 role="alert"
+                aria-label="Sign-in problem"
                 className="mt-3 flex items-start gap-2 text-[#ffb4a8] text-[13px] leading-snug font-[family-name:var(--font-inter)]"
               >
                 <AlertCircle aria-hidden="true" className="mt-px h-4 w-4 flex-shrink-0" />

@@ -158,14 +158,14 @@ export default async function OrderPage({
                 </li>
               ))}
             </ul>
-            <div className="mt-6 flex items-baseline justify-between border-t border-gold/20 pt-5">
-              <span className="text-gold/80 text-[11px] uppercase tracking-[2px] font-[family-name:var(--font-inter)]">
+            <dl className="mt-6 flex items-baseline justify-between border-t border-gold/20 pt-5">
+              <dt className="text-gold/80 text-[11px] uppercase tracking-[2px] font-[family-name:var(--font-inter)]">
                 Ticket subtotal
-              </span>
-              <span className="font-[family-name:var(--font-cormorant)] text-[28px] text-white">
+              </dt>
+              <dd className="font-[family-name:var(--font-cormorant)] text-[28px] text-white">
                 {formatMoney(order.total)}
-              </span>
-            </div>
+              </dd>
+            </dl>
             {!order.totalIsFinal ? (
               <p className="mt-2 text-white/40 text-[11px] leading-relaxed font-[family-name:var(--font-inter)]">
                 Taxes and any service charge are not yet confirmed by NJS, so this is the ticket

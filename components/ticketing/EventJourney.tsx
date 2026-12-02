@@ -308,14 +308,18 @@ export default function EventJourney({ event }: { event: EventView }) {
                 {/* Labelled a SUBTOTAL, not a total. Taxes, service charges and
                     any processing fee are unconfirmed, so calling this the
                     amount payable would be a figure NJS has not agreed. */}
-                <div className="flex items-baseline justify-between">
-                  <span className="text-gold/80 text-[11px] uppercase tracking-[2px] font-[family-name:var(--font-inter)]">
+                {/* A definition list, because that is what a label and its
+                    figure are. It also gives the subtotal an unambiguous
+                    identity, so it is never confused with a line that happens
+                    to carry the same amount. */}
+                <dl className="flex items-baseline justify-between">
+                  <dt className="text-gold/80 text-[11px] uppercase tracking-[2px] font-[family-name:var(--font-inter)]">
                     Ticket subtotal
-                  </span>
-                  <span className="font-[family-name:var(--font-cormorant)] text-[26px] text-white">
+                  </dt>
+                  <dd className="font-[family-name:var(--font-cormorant)] text-[26px] text-white">
                     {anySelected ? formatMinor(subtotalMinor) : '—'}
-                  </span>
-                </div>
+                  </dd>
+                </dl>
                 {anySelected ? (
                   <p className="mt-2 text-white/40 text-[11px] leading-relaxed font-[family-name:var(--font-inter)]">
                     {admissions} {admissions === 1 ? 'guest' : 'guests'} admitted. Taxes and any
@@ -441,9 +445,14 @@ function CategoryCard({
           >
             <Minus aria-hidden="true" className="h-4 w-4" />
           </Stepper>
+          {/* Inter with tabular figures, not Cormorant. Cormorant's old-style
+              figures are lovely for a price, but its '1' reads as an 'I' at
+              this size, and a quantity between a minus and a plus has to be
+              unambiguous. Tabular spacing also stops the row shifting as the
+              number changes. */}
           <output
             aria-label={`${category.name} quantity`}
-            className="min-w-[44px] text-center font-[family-name:var(--font-cormorant)] text-[22px] text-white"
+            className="min-w-[44px] text-center text-[18px] font-medium tabular-nums text-white font-[family-name:var(--font-inter)]"
           >
             {quantity}
           </output>
