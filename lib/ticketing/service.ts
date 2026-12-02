@@ -55,9 +55,44 @@ import {
 import type { PaymentEventRecord, TicketingStore } from './store.ts'
 import type { PaymentProvider, PaymentVerification } from './payment.ts'
 
+/**
+ * Where the server reads events, prices and capacities from.
+ *
+ * Defaults to the approved catalogue. It exists so that the synthetic UAT
+ * suite can exercise the engine against fictional prices and capacities
+ * without those figures being written into catalogue.ts, where they would
+ * become indistinguishable from an approved price and would have to be found
+ * and removed again later. The figures themselves live in
+ * tests/fixtures/syntheticEvent.ts and are deliberately not repeated here —
+ * a test asserts they appear nowhere outside tests/, and it caught this very
+ * comment quoting one.
+ *
+ * WHY THIS IS NOT A WAY ROUND THE PRICING SAFEGUARDS
+ *
+ *   - The default is the approved catalogue. A caller that supplies nothing
+ *     gets prices and capacities NJS has approved, which today are null.
+ *   - priceFor() and capacityFor() still refuse a null, so an injected
+ *     catalogue cannot sell against an unknown price any more than the real
+ *     one can.
+ *   - No route, page or component passes it. Only tests do, and a test in
+ *     tests/ticketing-uat.test.ts asserts that, by searching the application
+ *     source for the field. If a route ever starts supplying its own
+ *     catalogue, that test fails.
+ *   - It changes which numbers the engine reads, never whether an amount may
+ *     be shown to a guest. That remains PRICES_APPROVED in config.ts.
+ */
+export interface EventSource {
+  findEvent(idOrSlug: string): Result<TicketedEvent>
+}
+
+/** The approved catalogue, as an EventSource. The default for every caller. */
+export const APPROVED_CATALOGUE: EventSource = { findEvent }
+
 export interface ServiceDeps {
   store: TicketingStore
   payments: PaymentProvider
+  /** Defaults to the approved catalogue. See EventSource above. */
+  catalogue?: EventSource
   /** Injected so tests can fix the clock and so a server render and a request agree. */
   now: () => Date
   /** Operational logging only: never a name, an email, a reference or a secret. */
@@ -99,7 +134,7 @@ export async function createOrder(
     return fail('TICKETING_DISABLED', 'Ticket sales are not open yet.')
   }
 
-  const found = findEvent(request.eventSlug)
+  const found = (deps.catalogue ?? APPROVED_CATALOGUE).findEvent(request.eventSlug)
   if (!found.ok) return found
   const event = found.value
 
