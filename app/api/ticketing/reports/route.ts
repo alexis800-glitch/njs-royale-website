@@ -1,6 +1,8 @@
 import { TICKETING_ENABLED } from '@/lib/ticketing/config'
+import { resolveStaff } from '@/lib/ticketing/auth'
+import { staffDirectory } from '@/lib/ticketing/server'
 import { OPENING_EVENT_SLUG, findEvent } from '@/lib/ticketing/catalogue'
-import { can, permissionsFor, staffFromHeaders } from '@/lib/ticketing/roles'
+import { can, permissionsFor } from '@/lib/ticketing/roles'
 import { ticketingStore } from '@/lib/ticketing/server'
 import {
   admissionsReport,
@@ -32,7 +34,10 @@ export async function GET(request: Request) {
     return json(404, { ok: false, message: 'Not found.' })
   }
 
-  const staff = staffFromHeaders(request.headers)
+  const staff = await resolveStaff(request, {
+    directory: staffDirectory(),
+    now: () => new Date(),
+  })
   if (!staff) {
     return json(401, { ok: false, code: 'NOT_PERMITTED', message: 'Sign in to view reports.' })
   }

@@ -392,6 +392,14 @@ export interface VerifyTransferRequest {
   reference: string
   /** The staff account verifying it. Recorded, because this is a human decision. */
   verifiedBy: string
+  /**
+   * The staff account id, where a named account verified it.
+   *
+   * Null under the preview's shared keys. Confirming a transfer moves money
+   * into NJS's books on one person's word, so it is the action where knowing
+   * WHICH person matters most — see docs/ticketing-staff-accounts.md.
+   */
+  staffAccountId?: string | null
   /** What Accounts found on the statement, in minor units. */
   confirmedAmountMinor: number
   /** The bank's own transaction reference, from the statement. */
@@ -436,6 +444,7 @@ export async function verifyTransfer(
   await deps.store.verifyTransfer({
     orderId: order.id,
     verifiedBy: request.verifiedBy,
+    staffAccountId: request.staffAccountId ?? null,
     confirmedAmount: { minor: request.confirmedAmountMinor, currency: order.total.currency },
     bankReference: request.bankReference.trim(),
     verifiedAt: now.toISOString(),

@@ -292,6 +292,7 @@ function admission(overrides: Partial<AdmissionRecord>): AdmissionRecord {
     admittedAt: NOW,
     gateId: 'gate-1',
     operator: 'entrance',
+    staffAccountId: null,
     offline: false,
     ...overrides,
   }

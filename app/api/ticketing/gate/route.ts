@@ -1,8 +1,9 @@
 import { TICKETING_ENABLED } from '@/lib/ticketing/config'
+import { resolveStaff } from '@/lib/ticketing/auth'
 import { OPENING_EVENT_ID } from '@/lib/ticketing/catalogue'
 import { checkPayload, redeem } from '@/lib/ticketing/gate'
-import { can, staffFromHeaders } from '@/lib/ticketing/roles'
-import { ticketingStore } from '@/lib/ticketing/server'
+import { can } from '@/lib/ticketing/roles'
+import { staffDirectory, ticketingStore } from '@/lib/ticketing/server'
 import { parsePayload } from '@/lib/ticketing/identity'
 import {
   bucketKey,
@@ -35,7 +36,10 @@ export async function POST(request: Request) {
     return json(404, { ok: false, message: 'Not found.' })
   }
 
-  const staff = staffFromHeaders(request.headers)
+  const staff = await resolveStaff(request, {
+    directory: staffDirectory(),
+    now: () => new Date(),
+  })
   if (!staff) {
     return json(401, { ok: false, code: 'NOT_PERMITTED', message: 'Sign in to scan tickets.' })
   }
@@ -91,6 +95,10 @@ export async function POST(request: Request) {
     eventId: OPENING_EVENT_ID,
     gateId,
     operator: staff.operator,
+    // The account id, where a named account scanned. Null under the shared-key
+    // preview, which is the gap D7 closes: an admission recorded against a
+    // role cannot answer "who let this person in".
+    staffAccountId: staff.accountId,
     count,
   })
   if (!outcome.ok) return failureResponse(outcome)

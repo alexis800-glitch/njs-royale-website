@@ -1,6 +1,8 @@
 import { TICKETING_ENABLED } from '@/lib/ticketing/config'
+import { resolveStaff } from '@/lib/ticketing/auth'
+import { staffDirectory } from '@/lib/ticketing/server'
 import { verifyTransfer } from '@/lib/ticketing/service'
-import { can, staffFromHeaders } from '@/lib/ticketing/roles'
+import { can } from '@/lib/ticketing/roles'
 import { serviceDeps } from '@/lib/ticketing/server'
 import {
   bucketKey,
@@ -32,7 +34,10 @@ export async function POST(request: Request) {
     return json(404, { ok: false, message: 'Not found.' })
   }
 
-  const staff = staffFromHeaders(request.headers)
+  const staff = await resolveStaff(request, {
+    directory: staffDirectory(),
+    now: () => new Date(),
+  })
   if (!staff) {
     return json(401, { ok: false, code: 'NOT_PERMITTED', message: 'Sign in to verify a transfer.' })
   }
@@ -62,7 +67,13 @@ export async function POST(request: Request) {
   }
 
   const result = await verifyTransfer(
-    { reference, verifiedBy: staff.operator, confirmedAmountMinor, bankReference },
+    {
+      reference,
+      verifiedBy: staff.operator,
+      staffAccountId: staff.accountId,
+      confirmedAmountMinor,
+      bankReference,
+    },
     serviceDeps(),
   )
   if (!result.ok) return failureResponse(result)

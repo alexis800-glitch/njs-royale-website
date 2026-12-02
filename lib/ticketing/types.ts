@@ -50,6 +50,10 @@ export type ErrorCode =
   | 'TICKET_FULLY_ADMITTED'
   | 'TICKET_VOID'
   | 'TICKET_WRONG_EVENT'
+  /** Central verification could not be reached, so no admission was recorded. */
+  | 'GATE_UNREACHABLE'
+  /** Admitting without central verification is not permitted. See D13. */
+  | 'OFFLINE_ADMISSION_NOT_PERMITTED'
   | 'NOT_PERMITTED'
   | 'RATE_LIMITED'
   | 'STORAGE_UNAVAILABLE'
@@ -357,8 +361,15 @@ export interface AdmissionRecord {
   admittedAt: string
   /** Which gate device or staff account recorded it. */
   gateId: string
-  /** The staff account that scanned. */
+  /** The staff account that scanned, as a readable label. */
   operator: string
+  /**
+   * The staff account id, where the scan was made by a named account.
+   *
+   * Null under the preview's shared role keys, which is the whole problem D7
+   * exists to fix: a shared key cannot answer "who let this person in".
+   */
+  staffAccountId: string | null
   /**
    * True where the scan happened offline and was reconciled later.
    *

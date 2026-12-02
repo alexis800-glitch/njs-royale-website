@@ -235,6 +235,7 @@ test('the admissions report separates tickets used from guests admitted', () => 
       admittedAt: NOW,
       gateId: 'west',
       operator: 'entrance',
+      staffAccountId: null,
       offline: false,
     },
   ]
@@ -273,6 +274,7 @@ test('offline admissions are counted separately for reconciliation', () => {
       admittedAt: NOW,
       gateId: 'west',
       operator: 'entrance',
+      staffAccountId: null,
       offline: true,
     },
   ])

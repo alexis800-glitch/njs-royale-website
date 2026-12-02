@@ -1,5 +1,7 @@
 import { TICKETING_ENABLED } from '@/lib/ticketing/config'
-import { can, staffFromHeaders } from '@/lib/ticketing/roles'
+import { resolveStaff } from '@/lib/ticketing/auth'
+import { staffDirectory } from '@/lib/ticketing/server'
+import { can } from '@/lib/ticketing/roles'
 import { ticketingStore } from '@/lib/ticketing/server'
 import { bucketKey, clientIp, json, rateLimit, tooManyRequests } from '@/lib/ticketing/http'
 
@@ -33,7 +35,10 @@ export async function GET(request: Request) {
     return json(404, { ok: false, message: 'Not found.' })
   }
 
-  const staff = staffFromHeaders(request.headers)
+  const staff = await resolveStaff(request, {
+    directory: staffDirectory(),
+    now: () => new Date(),
+  })
   if (!staff) {
     return json(401, { ok: false, code: 'NOT_PERMITTED', message: 'Sign in to look up a ticket.' })
   }

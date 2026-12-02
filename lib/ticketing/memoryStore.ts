@@ -327,6 +327,7 @@ export function createMemoryStore(): MemoryStore {
         admittedAt: input.admittedAt,
         gateId: input.gateId,
         operator: input.operator,
+        staffAccountId: input.staffAccountId ?? null,
         offline: input.offline,
       }
       state.admissions.push(admission)

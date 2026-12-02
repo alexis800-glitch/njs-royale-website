@@ -95,6 +95,8 @@ export interface VerifyTransferInput {
   orderId: string
   /** The staff account that verified it. Recorded, because this is a human decision. */
   verifiedBy: string
+  /** The staff account id, where one exists. See AdmitInput.staffAccountId. */
+  staffAccountId?: string | null
   /** What Accounts actually found on the statement. */
   confirmedAmount: Money
   /** The bank's own transaction reference, from the statement. */
@@ -106,7 +108,23 @@ export interface AdmitInput {
   ticketId: string
   count: number
   gateId: string
+  /**
+   * Who scanned, as a human-readable label for the audit trail.
+   *
+   * Under the preview's shared role keys this is the role name, which is honest
+   * and useless: it cannot tell you WHICH member of entrance staff let somebody
+   * in. Under named staff accounts it is the person's username.
+   */
   operator: string
+  /**
+   * The staff account that scanned, where one exists.
+   *
+   * Separate from `operator` because a username can be changed and a label can
+   * be ambiguous, while an account id is the thing a later question — "who
+   * admitted this ticket, and are they still employed here?" — needs to resolve
+   * against. Null under shared keys, which is exactly the gap D7 closes.
+   */
+  staffAccountId?: string | null
   offline: boolean
   admittedAt: string
 }

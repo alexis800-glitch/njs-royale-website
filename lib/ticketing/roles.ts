@@ -29,6 +29,8 @@
 // but not useful; under real accounts it becomes a person without any other
 // change.
 
+import { NAMED_STAFF_ACCOUNTS_REQUIRED } from './config.ts'
+
 /** The four roles NJS specified. */
 export type Role =
   /** Sets up events, categories, prices and capacities; reissues and voids tickets. */
@@ -146,11 +148,17 @@ export interface Staff {
 }
 
 /**
- * Resolves a role from request headers.
+ * Resolves a role from a shared per-role key in request headers.
  *
- * PREVIEW ONLY. Each role's secret is read from the environment, and a role
- * whose secret is unset cannot be assumed at all — so an unconfigured
- * deployment grants nothing rather than everything.
+ * PREVIEW ONLY, AND SUPERSEDED. Each role's secret is read from the
+ * environment, and a role whose secret is unset cannot be assumed at all — so
+ * an unconfigured deployment grants nothing rather than everything.
+ *
+ * It returns null outright once NAMED_STAFF_ACCOUNTS_REQUIRED is set, which is
+ * how the shared-key path is retired: one constant, and every key stops
+ * working at once. Until then this remains the preview's mechanism, and its
+ * deficiency is named in lib/ticketing/staff.ts rather than glossed over —
+ * it cannot say WHICH member of staff acted.
  *
  * Comparison is length-checked then constant-time, because a shared secret
  * compared with `===` leaks its prefix through timing just as a signature does.
@@ -159,6 +167,8 @@ export function staffFromHeaders(
   headers: { get(name: string): string | null },
   compare: (a: string, b: string) => boolean = timingSafeStringEqual,
 ): Staff | null {
+  if (NAMED_STAFF_ACCOUNTS_REQUIRED) return null
+
   const presented = headers.get('x-njs-staff-key')
   if (!presented) return null
 

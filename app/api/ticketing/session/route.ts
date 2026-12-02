@@ -1,5 +1,7 @@
-import { TICKETING_ENABLED } from '@/lib/ticketing/config'
-import { permissionsFor, staffFromHeaders } from '@/lib/ticketing/roles'
+import { NAMED_STAFF_ACCOUNTS_REQUIRED, TICKETING_ENABLED } from '@/lib/ticketing/config'
+import { resolveStaff } from '@/lib/ticketing/auth'
+import { staffDirectory, usingDurableStore } from '@/lib/ticketing/server'
+import { permissionsFor } from '@/lib/ticketing/roles'
 import { bucketKey, clientIp, json, rateLimit, tooManyRequests } from '@/lib/ticketing/http'
 
 // Whether a staff key is valid, and what it may do.
@@ -27,10 +29,26 @@ export async function GET(request: Request) {
   const limit = rateLimit(bucketKey('session', clientIp(request)))
   if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds)
 
-  const staff = staffFromHeaders(request.headers)
+  const staff = await resolveStaff(request, {
+    directory: staffDirectory(),
+    now: () => new Date(),
+  })
   if (!staff) {
     return json(401, { ok: false, code: 'NOT_PERMITTED', message: 'That key was not accepted.' })
   }
 
-  return json(200, { ok: true, role: staff.role, permissions: permissionsFor(staff.role) })
+  return json(200, {
+    ok: true,
+    role: staff.role,
+    permissions: permissionsFor(staff.role),
+    // Reported so a console can say whose session it is, and say plainly when
+    // it is a shared key rather than a person. A dashboard that cannot tell the
+    // difference is a dashboard that lets the shared-key period run on
+    // unnoticed.
+    operator: staff.operator,
+    displayName: staff.displayName,
+    via: staff.via,
+    namedAccountsRequired: NAMED_STAFF_ACCOUNTS_REQUIRED,
+    durableStore: usingDurableStore(),
+  })
 }
