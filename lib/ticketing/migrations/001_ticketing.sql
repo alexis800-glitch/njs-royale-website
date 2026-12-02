@@ -332,17 +332,25 @@ begin
       from lapsed l
       join ticket_order_lines line on line.order_id = l.id
      group by l.event_id, line.category_id
+  ),
+  applied as (
+    update ticket_capacity c
+       set allocated = greatest(0, c.allocated - f.units)
+      from freed f
+     where c.event_id = f.event_id
+       and c.category_id = f.category_id
+    returning c.event_id
   )
-  update ticket_capacity c
-     set allocated = greatest(0, c.allocated - f.units)
-    from freed f
-   where c.event_id = f.event_id
-     and c.category_id = f.category_id;
-
-  select count(*)::integer into released
-    from ticket_orders
-   where status = 'expired'
-     and hold_expires_at is null;
+  -- Counted from `lapsed`, which holds exactly the orders THIS call expired.
+  --
+  -- It previously counted every order already in 'expired' with no hold, which
+  -- grows for the life of the event: the second sweep of an evening would
+  -- report the first sweep's work as its own, and a caller logging the figure
+  -- would see holds being released that nothing had released. `applied` is not
+  -- referenced below, which is deliberate and safe — Postgres runs a
+  -- data-modifying CTE exactly once and to completion whether or not the
+  -- primary query reads it.
+  select count(*)::integer into released from lapsed;
 
   return released;
 end;
