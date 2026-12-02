@@ -18,6 +18,23 @@ import {
 } from '../lib/ticketing/payments/paystack.ts'
 import { money } from '../lib/ticketing/types.ts'
 
+// =========================================================================
+// A NOTE ON THE KEY-SHAPED STRINGS BELOW
+// =========================================================================
+//
+// Every test credential here is deliberately written with hyphens —
+// 'sk_test_not-a-real-key-for-njs-tests', not a run of alphanumerics. They
+// still satisfy the prefix checks the adapter makes, which is all these tests
+// need, and they cannot be mistaken for a real credential by a person or by a
+// scanner.
+//
+// That is not hypothetical tidiness. The first version of this file used
+// 'sk_test_' followed by 24 alphanumeric characters, which is exactly the
+// shape of a Stripe test key, and GitHub's push protection refused the push.
+// It was right to: a reviewer skimming a diff cannot tell an invented literal
+// from a leaked one, and the only safe convention is for test credentials to
+// be unmistakable at a glance.
+
 // ---------------------------------------------------------------------------
 // Card data must not exist anywhere in this subsystem
 // ---------------------------------------------------------------------------
