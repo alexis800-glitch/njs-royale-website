@@ -106,9 +106,14 @@ async function pool() {
   return new pg.default.Pool({ connectionString: TEST_URL, max: 6 })
 }
 
+/** Both migrations, in order, exactly as scripts/migrate-ticketing.ts applies them. */
 async function applyMigration(client: Client) {
-  const sql = readFileSync('lib/ticketing/migrations/001_ticketing.sql', 'utf8')
-  await client.query(sql)
+  for (const path of [
+    'lib/ticketing/migrations/001_ticketing.sql',
+    'lib/ticketing/migrations/002_staff_accounts.sql',
+  ]) {
+    await client.query(readFileSync(path, 'utf8'))
+  }
 }
 
 async function seed(client: Client) {
@@ -177,6 +182,9 @@ test('the migration applies, and applying it twice changes nothing', { skip }, a
       'ticket_order_lines',
       'ticket_orders',
       'ticket_payment_events',
+      'ticket_staff_accounts',
+      'ticket_staff_audit',
+      'ticket_staff_sessions',
       'ticket_transfer_declarations',
       'ticket_transfer_verifications',
       'tickets',
@@ -501,5 +509,678 @@ test('releasing lapsed holds returns capacity and counts only what it released',
   } finally {
     client.release?.()
     await p.end()
+  }
+})
+
+// ===========================================================================
+// PART TWO — the adapter, across restarts and instances
+// ===========================================================================
+//
+// Part one proves the SCHEMA's constraints. These prove the ADAPTER built on
+// them, and answer the two questions that cannot be asked of the in-memory
+// store at all:
+//
+//   Does the data survive a process restart?      a new pool, after the old
+//                                                 one was closed
+//   Do two application instances agree?           two independent pools, which
+//                                                 is exactly what two Vercel
+//                                                 serverless instances are
+//
+// An "instance" here is a separate Pool with its own connections. That is not a
+// simulation of the production condition — it IS the production condition. Two
+// serverless instances differ from two pools in this process only in which
+// machine they run on, and the database cannot tell the difference.
+//
+// Still skipped, for the same two reasons as part one.
+
+import { createPostgresStore, type PostgresTicketingStore } from '../lib/ticketing/postgresStore.ts'
+import { createPostgresStaffDirectory } from '../lib/ticketing/staffDirectoryPostgres.ts'
+import { createOrder, settlePayment, type ServiceDeps } from '../lib/ticketing/service.ts'
+import { redeem } from '../lib/ticketing/gate.ts'
+import {
+  hashPassphrase,
+  identityFromToken,
+  signIn,
+  type StaffDirectory,
+} from '../lib/ticketing/staff.ts'
+import { money, type Money, type Result, type TicketedEvent } from '../lib/ticketing/types.ts'
+import type {
+  CreateSessionInput,
+  PaymentProvider,
+  PaymentSession,
+  PaymentVerification,
+  RefundOutcome,
+} from '../lib/ticketing/payment.ts'
+import {
+  SYNTHETIC_SIGNING_KEY,
+  syntheticCatalogue,
+  syntheticEvent,
+} from './fixtures/syntheticEvent.ts'
+import { CATEGORY_REGULAR, CATEGORY_TABLE_6, CATEGORY_VIP } from '../lib/ticketing/catalogue.ts'
+
+/**
+ * One "application instance": its own pool, its own store, its own directory.
+ *
+ * Each call is a separate set of connections to the same database, which is
+ * what two Vercel instances are.
+ */
+async function instance(event: TicketedEvent): Promise<{
+  store: PostgresTicketingStore
+  directory: StaffDirectory
+  close(): Promise<void>
+}> {
+  const pg = await import('pg')
+  const pool = new pg.default.Pool({ connectionString: TEST_URL, max: 4 })
+  const store = createPostgresStore({ pool, event: () => event, log: () => {} })
+  const directory = createPostgresStaffDirectory(pool)
+  return {
+    store,
+    directory,
+    async close() {
+      await pool.end()
+    },
+  }
+}
+
+function pgProvider(): PaymentProvider {
+  return {
+    id: 'pg-test',
+    label: 'Postgres test provider',
+    capabilities: { hostedCheckout: true, webhooks: true, refunds: true, serverVerification: true },
+    async createSession(input: CreateSessionInput): Promise<Result<PaymentSession>> {
+      return {
+        ok: true,
+        value: {
+          provider: 'pg-test',
+          providerRef: `PG-${input.orderReference}`,
+          checkoutUrl: 'https://uat.invalid/pay',
+          expiresAt: new Date(Date.now() + 600_000).toISOString(),
+          amount: input.amount,
+        },
+      }
+    },
+    async verify(): Promise<Result<PaymentVerification>> {
+      return { ok: false, error: { code: 'PAYMENT_NOT_VERIFIED', message: 'unused' } }
+    },
+    parseWebhook(): Result<PaymentVerification> {
+      return { ok: false, error: { code: 'PAYMENT_NOT_VERIFIED', message: 'unused' } }
+    },
+    async refund(): Promise<Result<RefundOutcome>> {
+      return { ok: true, value: { providerRef: 'pg', status: 'pending', eventId: 'r' } }
+    },
+  }
+}
+
+/** A fresh synthetic event per test, so tests do not share capacity. */
+function freshEvent(capacities?: Partial<Record<string, number>>): TicketedEvent {
+  const id = `uat-pg-${randomUUID()}`
+  const base = syntheticEvent()
+  return {
+    ...base,
+    id,
+    slug: id,
+    categories: base.categories.map((c) => {
+      const override = capacities?.[c.id]
+      return override === undefined ? c : { ...c, capacity: override }
+    }),
+  }
+}
+
+function depsFor(
+  store: PostgresTicketingStore,
+  event: TicketedEvent,
+  payments = pgProvider(),
+): ServiceDeps {
+  return {
+    store,
+    payments,
+    catalogue: syntheticCatalogue({ event: { id: event.id, slug: event.slug }, capacities: capacitiesOf(event) }),
+    now: () => new Date('2026-12-10T10:00:00.000Z'),
+    signingKey: SYNTHETIC_SIGNING_KEY,
+    log: () => {},
+  }
+}
+
+function capacitiesOf(event: TicketedEvent): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const category of event.categories) {
+    if (category.capacity !== null) out[category.id] = category.capacity
+  }
+  return out
+}
+
+function orderRequest(event: TicketedEvent, quantities: Record<string, number>, email: string) {
+  return {
+    eventSlug: event.slug,
+    method: 'paystack' as const,
+    submissionId: randomUUID(),
+    callbackUrl: 'https://uat.invalid/cb',
+    fields: {
+      fullName: 'Uat Testguest',
+      email,
+      phone: '07005550001',
+      quantities,
+    },
+  }
+}
+
+async function payFor(deps: ServiceDeps, reference: string, amount: Money) {
+  return settlePayment(
+    reference,
+    {
+      providerRef: `PG-${reference}`,
+      status: 'succeeded',
+      amount,
+      eventId: `PG-EVT-${reference}`,
+      rawStatus: 'succeeded',
+    },
+    deps,
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Survival across a process restart
+// ---------------------------------------------------------------------------
+
+test('orders, payment records, tickets and admissions survive a process restart', { skip }, async () => {
+  const event = freshEvent()
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  // ── "Instance one", which then dies ──────────────────────────────────────
+  const first = await instance(event)
+  const deps = depsFor(first.store, event)
+
+  const created = await createOrder(
+    orderRequest(event, { [CATEGORY_REGULAR]: 2, [CATEGORY_TABLE_6]: 1 }, 'uat.restart@example.test'),
+    deps,
+  )
+  assert.equal(created.ok, true, created.ok ? '' : created.error.message)
+  if (!created.ok) return
+  const order = created.value.order
+
+  const settled = await payFor(deps, order.reference, order.total)
+  assert.equal(settled.ok, true, settled.ok ? '' : settled.error.message)
+  if (!settled.ok) return
+  assert.equal(settled.value.tickets.length, 3)
+
+  const admitted = await redeem(first.store, settled.value.tickets[0]!.qrPayload, {
+    eventId: event.id,
+    gateId: 'gate-main',
+    operator: 'uat.entrance',
+    count: 1,
+    signingKey: SYNTHETIC_SIGNING_KEY,
+    now: '2026-12-19T11:00:00.000Z',
+  })
+  assert.equal(admitted.ok, true, admitted.ok ? '' : admitted.error.message)
+
+  // Every connection closed. This is a cold start, and under the in-memory
+  // store everything above would now be gone.
+  await first.close()
+
+  // ── "Instance two", a new process ────────────────────────────────────────
+  const second = await instance(event)
+  try {
+    const recovered = await second.store.getOrderByReference(order.reference)
+    assert.ok(recovered, 'the order must survive')
+    assert.equal(recovered.status, 'fulfilled')
+    assert.equal(recovered.total.minor, order.total.minor)
+    assert.equal(recovered.guest.email, 'uat.restart@example.test')
+    assert.equal(recovered.lines.length, 2)
+
+    const events = await second.store.paymentEventsFor(recovered.id)
+    assert.equal(events.filter((e) => e.kind === 'succeeded').length, 1)
+    assert.equal(events.filter((e) => e.kind === 'initialised').length, 1)
+
+    const tickets = await second.store.ticketsForOrder(recovered.id)
+    assert.equal(tickets.length, 3)
+    // The admission taken before the restart is still there, and the ticket
+    // still knows it was used — which is the whole of duplicate-scan
+    // prevention surviving a cold start.
+    const used = tickets.filter((t) => t.admitted > 0)
+    assert.equal(used.length, 1)
+    assert.equal((await second.store.admissionsForTicket(used[0]!.id)).length, 1)
+
+    // And a second scan of it is refused by the new process.
+    const again = await redeem(second.store, used[0]!.qrPayload, {
+      eventId: event.id,
+      gateId: 'gate-beach',
+      operator: 'uat.entrance',
+      count: 1,
+      signingKey: SYNTHETIC_SIGNING_KEY,
+    })
+    assert.equal(again.ok, false)
+
+    // Capacity is remembered too, so the restart did not free up seats.
+    assert.equal(
+      await second.store.allocatedUnits({ eventId: event.id, categoryId: CATEGORY_REGULAR }),
+      2,
+    )
+  } finally {
+    await second.close()
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Two instances
+// ---------------------------------------------------------------------------
+
+test('two instances cannot both sell the last ticket', { skip }, async () => {
+  const event = freshEvent({ [CATEGORY_VIP]: 1 })
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  const a = await instance(event)
+  const b = await instance(event)
+  try {
+    // Both orders issued before either is awaited, on separate pools. This is
+    // the case the in-memory store cannot defend against at all.
+    const [first, second] = await Promise.all([
+      createOrder(orderRequest(event, { [CATEGORY_VIP]: 1 }, 'uat.a@example.test'), depsFor(a.store, event)),
+      createOrder(orderRequest(event, { [CATEGORY_VIP]: 1 }, 'uat.b@example.test'), depsFor(b.store, event)),
+    ])
+
+    const winners = [first, second].filter((r) => r.ok)
+    assert.equal(winners.length, 1, `${winners.length} instances sold the last ticket`)
+
+    const loser = [first, second].find((r) => !r.ok)
+    assert.ok(loser && !loser.ok)
+    if (loser && !loser.ok) {
+      assert.ok(
+        loser.error.code === 'SOLD_OUT' || loser.error.code === 'INSUFFICIENT_CAPACITY',
+        `unexpected refusal ${loser.error.code}`,
+      )
+    }
+
+    // Both instances agree about the count afterwards, because there is only
+    // one count.
+    assert.equal(await a.store.allocatedUnits({ eventId: event.id, categoryId: CATEGORY_VIP }), 1)
+    assert.equal(await b.store.allocatedUnits({ eventId: event.id, categoryId: CATEGORY_VIP }), 1)
+  } finally {
+    await a.close()
+    await b.close()
+  }
+})
+
+test('many instances competing for a small capacity never oversell', { skip }, async () => {
+  const event = freshEvent({ [CATEGORY_REGULAR]: 7 })
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  const instances = await Promise.all([0, 1, 2, 3].map(() => instance(event)))
+  try {
+    const attempts: Promise<unknown>[] = []
+    for (let i = 0; i < 20; i++) {
+      const target = instances[i % instances.length]!
+      attempts.push(
+        createOrder(
+          orderRequest(event, { [CATEGORY_REGULAR]: (i % 2) + 1 }, `uat.many.${i}@example.test`),
+          depsFor(target.store, event),
+        ),
+      )
+    }
+    const outcomes = (await Promise.all(attempts)) as Result<{ order: { lines: { quantity: number }[] } }>[]
+
+    const allocated = await instances[0]!.store.allocatedUnits({
+      eventId: event.id,
+      categoryId: CATEGORY_REGULAR,
+    })
+    assert.ok(allocated <= 7, `oversold: ${allocated} of 7`)
+
+    // And the successful orders account for exactly what is allocated: no
+    // phantom allocation from a transaction that rolled back.
+    let sold = 0
+    for (const outcome of outcomes) {
+      if (!outcome.ok) continue
+      for (const line of outcome.value.order.lines) sold += line.quantity
+    }
+    assert.equal(sold, allocated)
+  } finally {
+    await Promise.all(instances.map((i) => i.close()))
+  }
+})
+
+test('two instances scanning one ticket at once admit it once', { skip }, async () => {
+  const event = freshEvent()
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  const a = await instance(event)
+  const b = await instance(event)
+  try {
+    const deps = depsFor(a.store, event)
+    const created = await createOrder(
+      orderRequest(event, { [CATEGORY_REGULAR]: 1 }, 'uat.scan@example.test'),
+      deps,
+    )
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const settled = await payFor(deps, created.value.order.reference, created.value.order.total)
+    assert.equal(settled.ok, true)
+    if (!settled.ok) return
+    const payload = settled.value.tickets[0]!.qrPayload
+
+    const base = {
+      eventId: event.id,
+      operator: 'uat.entrance',
+      count: 1,
+      signingKey: SYNTHETIC_SIGNING_KEY,
+      now: '2026-12-19T11:05:00.000Z',
+    }
+    // Two gates, two instances, the same code, at the same moment. The guarded
+    // UPDATE in postgresStore.admit is what decides.
+    const scans = await Promise.all([
+      redeem(a.store, payload, { ...base, gateId: 'gate-a' }),
+      redeem(b.store, payload, { ...base, gateId: 'gate-b' }),
+    ])
+
+    assert.equal(scans.filter((s) => s.ok).length, 1, 'exactly one gate must win')
+    const ticket = await a.store.getTicketBySerial(settled.value.tickets[0]!.serial)
+    assert.equal(ticket?.admitted, 1)
+    assert.equal((await b.store.admissionsForTicket(ticket!.id)).length, 1)
+  } finally {
+    await a.close()
+    await b.close()
+  }
+})
+
+test('a table admitted in two groups from two instances totals six, never seven', { skip }, async () => {
+  const event = freshEvent()
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  const a = await instance(event)
+  const b = await instance(event)
+  try {
+    const deps = depsFor(a.store, event)
+    const created = await createOrder(
+      orderRequest(event, { [CATEGORY_TABLE_6]: 1 }, 'uat.table@example.test'),
+      deps,
+    )
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const settled = await payFor(deps, created.value.order.reference, created.value.order.total)
+    assert.equal(settled.ok, true)
+    if (!settled.ok) return
+    const payload = settled.value.tickets[0]!.qrPayload
+    const base = {
+      eventId: event.id,
+      operator: 'uat.entrance',
+      signingKey: SYNTHETIC_SIGNING_KEY,
+      now: '2026-12-19T11:10:00.000Z',
+    }
+
+    // Four at one entrance, two at another, served by different instances.
+    const [four, two] = await Promise.all([
+      redeem(a.store, payload, { ...base, gateId: 'gate-a', count: 4 }),
+      redeem(b.store, payload, { ...base, gateId: 'gate-b', count: 2 }),
+    ])
+    assert.equal(four.ok && two.ok, true, 'a party arriving separately must get in')
+
+    // A seventh is refused by either instance.
+    const seventh = await redeem(a.store, payload, { ...base, gateId: 'gate-a', count: 1 })
+    assert.equal(seventh.ok, false)
+    const ticket = await b.store.getTicketBySerial(settled.value.tickets[0]!.serial)
+    assert.equal(ticket?.admitted, 6)
+    assert.equal(ticket?.status, 'fully_admitted')
+  } finally {
+    await a.close()
+    await b.close()
+  }
+})
+
+test('a webhook redelivered to a different instance settles the order once', { skip }, async () => {
+  const event = freshEvent()
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  const a = await instance(event)
+  const b = await instance(event)
+  try {
+    const depsA = depsFor(a.store, event)
+    const depsB = depsFor(b.store, event)
+    const created = await createOrder(
+      orderRequest(event, { [CATEGORY_REGULAR]: 1 }, 'uat.hook@example.test'),
+      depsA,
+    )
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const order = created.value.order
+
+    // Paystack retries, and the retry lands on another instance. Under the
+    // in-memory store the second instance would not even know the order exists.
+    const first = await payFor(depsA, order.reference, order.total)
+    const second = await payFor(depsB, order.reference, order.total)
+
+    assert.equal(first.ok, true, first.ok ? '' : first.error.message)
+    assert.equal(second.ok, true, second.ok ? '' : second.error.message)
+    if (!first.ok || !second.ok) return
+    assert.equal(second.value.duplicate, true)
+    assert.equal(second.value.tickets.length, first.value.tickets.length)
+
+    const tickets = await b.store.ticketsForOrder(order.id)
+    assert.equal(tickets.length, 1, 'one set of tickets, not two')
+    const events = await b.store.paymentEventsFor(order.id)
+    assert.equal(events.filter((e) => e.kind === 'succeeded').length, 1)
+  } finally {
+    await a.close()
+    await b.close()
+  }
+})
+
+test('releasing a hold on one instance frees capacity for another', { skip }, async () => {
+  const event = freshEvent({ [CATEGORY_VIP]: 1 })
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  const a = await instance(event)
+  const b = await instance(event)
+  try {
+    const created = await createOrder(
+      orderRequest(event, { [CATEGORY_VIP]: 1 }, 'uat.hold@example.test'),
+      depsFor(a.store, event),
+    )
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    // Sold out, as seen from the OTHER instance.
+    const blocked = await createOrder(
+      orderRequest(event, { [CATEGORY_VIP]: 1 }, 'uat.blocked@example.test'),
+      depsFor(b.store, event),
+    )
+    assert.equal(blocked.ok, false)
+
+    // The first guest cancels on instance A.
+    const cancelled = await a.store.transitionOrder(
+      created.value.order.id,
+      ['pending_payment'],
+      'cancelled',
+      { holdExpiresAt: null },
+    )
+    assert.ok(cancelled)
+    assert.equal(cancelled.status, 'cancelled')
+
+    // Instance B can sell it immediately, because the counter is shared.
+    assert.equal(await b.store.allocatedUnits({ eventId: event.id, categoryId: CATEGORY_VIP }), 0)
+    const resold = await createOrder(
+      orderRequest(event, { [CATEGORY_VIP]: 1 }, 'uat.resold@example.test'),
+      depsFor(b.store, event),
+    )
+    assert.equal(resold.ok, true, resold.ok ? '' : resold.error.message)
+  } finally {
+    await a.close()
+    await b.close()
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Staff accounts across restarts and instances — D7
+// ---------------------------------------------------------------------------
+
+test('a staff session established on one instance is recognised by another', { skip }, async () => {
+  const event = freshEvent()
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  const a = await instance(event)
+  const b = await instance(event)
+  try {
+    const passphrase = 'anchor-beacon-canvas-dolphin-ember'
+    const hashed = hashPassphrase(passphrase)
+    assert.equal(hashed.ok, true)
+    if (!hashed.ok) return
+
+    const username = `uat.pg.${randomUUID().slice(0, 8)}`
+    const created = await a.directory.createAccount({
+      id: randomUUID(),
+      username,
+      displayName: 'Uat Gate Staff',
+      role: 'entrance',
+      passphraseHash: hashed.value,
+      createdAt: new Date().toISOString(),
+    })
+    assert.equal(created.ok, true, created.ok ? '' : created.error.message)
+
+    const signedIn = await signIn(
+      { username, passphrase, deviceLabel: 'Gate one phone' },
+      { directory: a.directory, now: () => new Date(), newId: () => randomUUID() },
+    )
+    assert.equal(signedIn.ok, true, signedIn.ok ? '' : signedIn.error.message)
+    if (!signedIn.ok) return
+
+    // The whole reason named accounts need Postgres: under the in-memory
+    // directory this member of staff would be signed in on one instance and
+    // signed out on the next, with no explanation anybody at a gate could act on.
+    const onB = await identityFromToken(signedIn.value.token, {
+      directory: b.directory,
+      now: () => new Date(),
+    })
+    assert.equal(onB.ok, true, 'the session must be visible to every instance')
+    if (!onB.ok) return
+    assert.equal(onB.value.operator, username)
+    assert.equal(onB.value.role, 'entrance')
+    assert.equal(onB.value.accountId, created.ok ? created.value.id : null)
+
+    // Suspending on A takes effect on B at once, which is what "stop that
+    // person scanning" has to mean.
+    await b.directory.setStatus(created.ok ? created.value.id : '', 'suspended', new Date().toISOString())
+    const afterSuspension = await identityFromToken(signedIn.value.token, {
+      directory: a.directory,
+      now: () => new Date(),
+    })
+    assert.equal(afterSuspension.ok, false)
+  } finally {
+    await a.close()
+    await b.close()
+  }
+})
+
+test('an admission records which staff account made it, durably', { skip }, async () => {
+  const event = freshEvent()
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  const first = await instance(event)
+  let accountId = ''
+  let serial = ''
+  try {
+    const passphrase = 'anchor-beacon-canvas-dolphin-ember'
+    const hashed = hashPassphrase(passphrase)
+    assert.equal(hashed.ok, true)
+    if (!hashed.ok) return
+    const username = `uat.pg.${randomUUID().slice(0, 8)}`
+    const created = await first.directory.createAccount({
+      id: randomUUID(),
+      username,
+      displayName: 'Uat Gate Staff',
+      role: 'entrance',
+      passphraseHash: hashed.value,
+      createdAt: new Date().toISOString(),
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    accountId = created.value.id
+
+    const deps = depsFor(first.store, event)
+    const order = await createOrder(
+      orderRequest(event, { [CATEGORY_REGULAR]: 1 }, 'uat.audit@example.test'),
+      deps,
+    )
+    assert.equal(order.ok, true)
+    if (!order.ok) return
+    const settled = await payFor(deps, order.value.order.reference, order.value.order.total)
+    assert.equal(settled.ok, true)
+    if (!settled.ok) return
+    serial = settled.value.tickets[0]!.serial
+
+    const scan = await redeem(first.store, settled.value.tickets[0]!.qrPayload, {
+      eventId: event.id,
+      gateId: 'gate-main',
+      operator: username,
+      staffAccountId: accountId,
+      count: 1,
+      signingKey: SYNTHETIC_SIGNING_KEY,
+    })
+    assert.equal(scan.ok, true, scan.ok ? '' : scan.error.message)
+  } finally {
+    await first.close()
+  }
+
+  // After a restart, "who admitted this ticket" still has an answer.
+  const second = await instance(event)
+  try {
+    const ticket = await second.store.getTicketBySerial(serial)
+    assert.ok(ticket)
+    const admissions = await second.store.admissionsForTicket(ticket.id)
+    assert.equal(admissions.length, 1)
+    assert.equal(admissions[0]!.staffAccountId, accountId)
+    const account = await second.directory.findById(accountId)
+    assert.ok(account, 'and the account it points at is still resolvable')
+    assert.equal(admissions[0]!.operator, account.username)
+  } finally {
+    await second.close()
+  }
+})
+
+test('money survives as an exact integer, with no floating-point drift', { skip }, async () => {
+  // ₦123,456 is 12,345,600 kobo. A bigint column read back as a float would be
+  // the kind of error that shows up as a one-kobo reconciliation difference
+  // months later, so it is asserted exactly.
+  const event = freshEvent()
+  const setup = (await (await pool()).connect()) as unknown as Client
+  await applyMigration(setup)
+  setup.release?.()
+
+  const only = await instance(event)
+  try {
+    const deps = depsFor(only.store, event)
+    const created = await createOrder(
+      orderRequest(event, { [CATEGORY_TABLE_6]: 3, [CATEGORY_REGULAR]: 7 }, 'uat.money@example.test'),
+      deps,
+    )
+    assert.equal(created.ok, true, created.ok ? '' : created.error.message)
+    if (!created.ok) return
+
+    const readBack = await only.store.getOrderByReference(created.value.order.reference)
+    assert.ok(readBack)
+    assert.equal(readBack.total.minor, created.value.order.total.minor)
+    assert.equal(Number.isInteger(readBack.total.minor), true)
+    assert.equal(readBack.total.currency, 'NGN')
+
+    // And the lines still sum to the total after a round trip.
+    const lineSum = readBack.lines.reduce((total, line) => total + line.lineTotal.minor, 0)
+    assert.equal(lineSum, readBack.total.minor)
+    assert.equal(money(lineSum).minor, readBack.total.minor)
+  } finally {
+    await only.close()
   }
 })
