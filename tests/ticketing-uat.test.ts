@@ -1541,17 +1541,22 @@ test('with the network down the gate admits nobody, and says so rather than gues
   const ticket = tickets[0]!
   const down = offlineStore(h.store)
 
-  await assert.rejects(
-    () =>
-      redeem(down, ticket.qrPayload, {
-        eventId: SYNTHETIC_EVENT_ID,
-        gateId: 'gate-main',
-        operator: 'uat.entrance',
-        count: 1,
-        signingKey: SYNTHETIC_SIGNING_KEY,
-      }),
-    /no connection/,
-  )
+  const scan = await redeem(down, ticket.qrPayload, {
+    eventId: SYNTHETIC_EVENT_ID,
+    gateId: 'gate-main',
+    operator: 'uat.entrance',
+    count: 1,
+    signingKey: SYNTHETIC_SIGNING_KEY,
+  })
+
+  // A typed refusal, not a thrown error. An operator holding a phone at an
+  // entrance with a guest in front of them needs to be told DO NOT ADMIT, not
+  // shown a 500 and left to guess — and the guess is usually to wave them in.
+  assert.equal(scan.ok, false)
+  if (scan.ok) return
+  assert.equal(scan.error.code, 'GATE_UNREACHABLE')
+  assert.match(scan.error.message, /DO NOT ADMIT/)
+  assert.match(scan.error.message, /call the supervisor/)
 
   // Nothing was recorded, and nothing was invented. The ticket is untouched,
   // so when the connection returns the guest is admitted normally.
@@ -1609,6 +1614,7 @@ test('two gates admitting the same ticket offline is detected afterwards', async
     count: 1,
     gateId: 'gate-main',
     operator: 'uat.entrance.a',
+    staffAccountId: null,
     offline: true,
     admittedAt: '2026-12-19T11:40:00.000Z',
   })
@@ -1622,6 +1628,7 @@ test('two gates admitting the same ticket offline is detected afterwards', async
     count: 1,
     gateId: 'gate-beach',
     operator: 'uat.entrance.b',
+    staffAccountId: null,
     offline: true,
     admittedAt: '2026-12-19T11:41:00.000Z',
   })
@@ -1647,6 +1654,7 @@ test('reconciliation reports an over-admission that the store could not prevent'
       admittedAt: '2026-12-19T11:40:00.000Z',
       gateId: 'gate-main',
       operator: 'uat.entrance.a',
+      staffAccountId: null,
       offline: true,
     },
     {
@@ -1657,6 +1665,7 @@ test('reconciliation reports an over-admission that the store could not prevent'
       admittedAt: '2026-12-19T11:41:00.000Z',
       gateId: 'gate-beach',
       operator: 'uat.entrance.b',
+      staffAccountId: null,
       offline: true,
     },
   ]

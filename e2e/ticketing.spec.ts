@@ -473,3 +473,131 @@ test('a mistyped staff key is rejected at sign-in, not at the first scan', async
   )
   await expect(page.getByRole('heading', { name: 'Ticket Check' })).toHaveCount(0)
 })
+
+// ---------------------------------------------------------------------------
+// Staff identity over HTTP — D7
+// ---------------------------------------------------------------------------
+//
+// No named accounts exist on this build: the in-memory directory starts empty
+// and there is deliberately no route that creates one. Provisioning is
+// scripts/ticketing-staff.ts, run by a person against the ticketing database,
+// because an endpoint that mints staff accounts is an endpoint worth attacking.
+//
+// So these tests cover the HTTP surface as it behaves today — the shared-key
+// fallback resolving to a role and to nobody, and sign-in refusing uniformly —
+// which is what matters before accounts are provisioned.
+
+test('the whoami endpoint names the role, says it is a shared key, and names no person', async ({
+  request,
+}) => {
+  const response = await request.get('/api/ticketing/staff', {
+    headers: { 'x-njs-staff-key': KEYS.entrance },
+  })
+  expect(response.status()).toBe(200)
+  const body = await response.json()
+  expect(body.role).toBe('entrance')
+  expect(body.via).toBe('shared-key')
+  // Null is the measure of the gap D7 closes: an admission recorded this way
+  // cannot answer "who let this person in".
+  expect(body.accountId).toBeNull()
+  expect(body.permissions).toContain('gate:admit')
+  expect(body.permissions).not.toContain('report:finance')
+})
+
+test('whoami refuses without a credential', async ({ request }) => {
+  expect((await request.get('/api/ticketing/staff')).status()).toBe(401)
+  const wrong = await request.get('/api/ticketing/staff', {
+    headers: { 'x-njs-staff-key': 'not-a-key-but-long-enough-to-try' },
+  })
+  expect(wrong.status()).toBe(401)
+})
+
+test('a presented token is refused and does NOT fall back to a shared key', async ({ request }) => {
+  // Falling through would silently demote a named member of staff to an
+  // anonymous role, losing the person from the audit trail at exactly the
+  // moment something has gone wrong.
+  const response = await request.get('/api/ticketing/staff', {
+    headers: {
+      'x-njs-staff-token': 'a-token-that-was-never-issued-at-all',
+      'x-njs-staff-key': KEYS.entrance,
+    },
+  })
+  expect(response.status()).toBe(401)
+})
+
+test('sign-in refuses uniformly, whatever is wrong with the attempt', async ({ request }) => {
+  const messages = new Set<string>()
+  for (const data of [
+    { action: 'sign-in', username: 'nobody.at.all', passphrase: 'anchor-beacon-canvas-dolphin' },
+    { action: 'sign-in', username: '', passphrase: 'anchor-beacon-canvas-dolphin' },
+    { action: 'sign-in', username: 'ada.gate', passphrase: '' },
+    { action: 'sign-in', username: 'ADA.GATE', passphrase: 'wrong-wrong-wrong-wrong' },
+  ]) {
+    const response = await request.post('/api/ticketing/staff', { headers: SAME_ORIGIN, data })
+    expect(response.status()).toBe(401)
+    const body = await response.json()
+    expect(body.ok).toBe(false)
+    messages.add(body.message)
+    // The submitted passphrase must not be echoed back, and no token issued.
+    // The word "passphrase" DOES appear, in the refusal's wording; what must
+    // not appear is the value that was sent.
+    if (data.passphrase) expect(JSON.stringify(body)).not.toContain(data.passphrase)
+    expect(body.token).toBeUndefined()
+  }
+  expect(messages.size).toBe(1)
+})
+
+test('sign-out always succeeds, and says nothing about the token', async ({ request }) => {
+  const response = await request.post('/api/ticketing/staff', {
+    headers: { ...SAME_ORIGIN, 'x-njs-staff-token': 'never-issued' },
+    data: { action: 'sign-out' },
+  })
+  // Whether that token was valid is not something an unsigned-in caller needs
+  // to learn from a sign-out.
+  expect(response.status()).toBe(200)
+  expect((await response.json()).ok).toBe(true)
+})
+
+test('sign-in is same-origin only', async ({ request }) => {
+  const response = await request.post('/api/ticketing/staff', {
+    headers: { origin: 'https://not-njs.example', 'content-type': 'application/json' },
+    data: { action: 'sign-in', username: 'ada.gate', passphrase: 'anchor-beacon-canvas' },
+  })
+  expect(response.status()).toBe(403)
+})
+
+test('an unknown staff action is refused', async ({ request }) => {
+  const response = await request.post('/api/ticketing/staff', {
+    headers: SAME_ORIGIN,
+    data: { action: 'make-me-an-admin', username: 'ada', passphrase: 'x' },
+  })
+  expect(response.status()).toBe(400)
+})
+
+test('the session endpoint reports the mechanism and whether the store is durable', async ({
+  request,
+}) => {
+  const response = await request.get('/api/ticketing/session', {
+    headers: { 'x-njs-staff-key': KEYS.management },
+  })
+  expect(response.status()).toBe(200)
+  const body = await response.json()
+  expect(body.role).toBe('management')
+  expect(body.via).toBe('shared-key')
+  expect(body.namedAccountsRequired).toBe(false)
+  // No TICKETING_DATABASE_URL on this build, so the in-memory store — which
+  // cannot sell a ticket. A console that could not tell the difference is a
+  // console that lets the prototype period run on unnoticed.
+  expect(body.durableStore).toBe(false)
+})
+
+test('every ticketing endpoint still refuses an unsigned request', async ({ request }) => {
+  for (const path of [
+    '/api/ticketing/reports',
+    '/api/ticketing/session',
+    '/api/ticketing/staff',
+    '/api/ticketing/tickets',
+  ]) {
+    expect((await request.get(path)).status(), path).toBe(401)
+  }
+})

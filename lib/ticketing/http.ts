@@ -31,6 +31,9 @@ export function statusFor(code: ErrorCode): number {
     case 'TICKET_NOT_FOUND':
       return 404
     case 'NOT_PERMITTED':
+    // Fail-closed is a policy, not a fault: the gate is working exactly as
+    // instructed, so this is a refusal rather than a server error.
+    case 'OFFLINE_ADMISSION_NOT_PERMITTED':
       return 403
     case 'RATE_LIMITED':
       return 429
@@ -42,6 +45,7 @@ export function statusFor(code: ErrorCode): number {
       return 409
     case 'PAYMENT_PROVIDER_UNAVAILABLE':
     case 'STORAGE_UNAVAILABLE':
+    case 'GATE_UNREACHABLE':
       return 503
     case 'PRICE_NOT_SET':
     case 'CAPACITY_NOT_SET':

@@ -42,6 +42,7 @@
 // "validated offline" as if it meant single-use would hand NJS a false
 // assurance at exactly the moment nobody can check.
 
+import { OFFLINE_ADMISSION_ENABLED } from './config.ts'
 import {
   PAYLOAD_VERSION,
   parsePayload,
@@ -58,6 +59,8 @@ export interface ScanContext {
   gateId: string
   /** The staff account operating it. Recorded on the admission. */
   operator: string
+  /** The staff account id, where a named account scanned. Null under shared keys. */
+  staffAccountId?: string | null
   /** How many of a multi-admission ticket to admit now. 1 for a single ticket. */
   count: number
   /** Injected for tests. */
@@ -143,7 +146,22 @@ export async function redeem(
     )
   }
 
-  const ticket = await store.getTicketBySerial(parsed.serial)
+  // ── Fail-closed, from here down ─────────────────────────────────────────
+  //
+  // Both store calls are wrapped. An unreachable store is not an exception to
+  // be surfaced as a 500 and interpreted by whoever is holding the phone: it is
+  // a specific, expected condition with a specific answer — DO NOT ADMIT — and
+  // the operator needs to be told that in those words.
+  //
+  // Nothing is recorded, nothing is assumed, and the guest is admitted normally
+  // once the connection returns.
+  let ticket: Ticket | null
+  try {
+    ticket = await store.getTicketBySerial(parsed.serial)
+  } catch {
+    return unreachable()
+  }
+
   const checked = checkPayload(payload, ticket, {
     eventId: context.eventId,
     signingKey: context.signingKey,
@@ -155,10 +173,16 @@ export async function redeem(
     count: context.count,
     gateId: context.gateId,
     operator: context.operator,
+    staffAccountId: context.staffAccountId ?? null,
     offline: false,
     admittedAt: context.now ?? new Date().toISOString(),
   }
-  const admitted = await store.admit(input)
+  let admitted: Result<{ ticket: Ticket; admission: AdmissionRecord }>
+  try {
+    admitted = await store.admit(input)
+  } catch {
+    return unreachable()
+  }
   if (!admitted.ok) return admitted
 
   const { ticket: updated, admission } = admitted.value
@@ -233,4 +257,126 @@ export function detectDuplicates(
     }
   })
   return findings
+}
+
+// ---------------------------------------------------------------------------
+// D13 — fail-closed admission
+// ---------------------------------------------------------------------------
+
+/**
+ * The one refusal for "central verification could not be reached".
+ *
+ * Worded for somebody standing at an entrance with a guest in front of them, so
+ * it says what to do rather than what went wrong. "Internal server error" at a
+ * gate produces a guess, and the guess is usually to wave the guest through.
+ */
+function unreachable(): Result<ScanOutcome> {
+  return fail(
+    'GATE_UNREACHABLE',
+    'DO NOT ADMIT — the ticket system cannot be reached. Hold the guest and call the supervisor.',
+  )
+}
+
+export interface OfflineAdmitRequest {
+  /** The scanned payload. */
+  payload: string
+  /** The ticket, from this device's cached manifest. */
+  cachedTicket: Ticket | null
+  context: ScanContext
+  /**
+   * The device's own idempotency key for this scan.
+   *
+   * Required, because the whole point of an offline admission is that it is
+   * queued and uploaded later, and a queue that is uploaded twice must not
+   * record the same admission twice. The database enforces it:
+   * `unique (ticket_id, device_ref)` in migrations/001_ticketing.sql.
+   */
+  deviceRef: string
+}
+
+/**
+ * Admits on the signature alone, WITHOUT central verification.
+ *
+ * ===========================================================================
+ * THIS IS DISABLED, AND THAT IS THE LAUNCH POLICY
+ * ===========================================================================
+ *
+ * It refuses unless OFFLINE_ADMISSION_ENABLED is set in config.ts, which
+ * requires management approval in writing and a reviewed commit. The function
+ * exists rather than being omitted for two reasons:
+ *
+ *   1. The policy should be enforced in code that can be read and tested, not
+ *      implied by a missing feature. A test asserts this refuses.
+ *   2. If NJS does decide to accept the risk, the honest implementation is
+ *      ready and instrumented, rather than being written in a hurry on the day
+ *      by somebody who has not thought about the duplicate window.
+ *
+ * ===========================================================================
+ * WHAT IT CAN AND CANNOT ESTABLISH
+ * ===========================================================================
+ *
+ * It can check authenticity, identity and entitlement, all offline, from the
+ * signature and a cached manifest. It CANNOT establish single use, because a
+ * photograph of a genuine ticket carries a genuine signature and this device
+ * can only see its own history. Two gates offline at the same moment can each
+ * admit the same code.
+ *
+ * Every admission it records carries `offline: true`, so detectDuplicates() and
+ * the admissions report find the duplicates afterwards. They are discoverable,
+ * not preventable, and nothing in this function pretends otherwise.
+ */
+export function admitOffline(request: OfflineAdmitRequest): Result<{
+  ticket: Ticket
+  input: AdmitInput
+  headline: string
+}> {
+  if (!OFFLINE_ADMISSION_ENABLED) {
+    return fail(
+      'OFFLINE_ADMISSION_NOT_PERMITTED',
+      'DO NOT ADMIT — offline admission is not permitted. Hold the guest and call the supervisor.',
+    )
+  }
+
+  if (!request.deviceRef.trim()) {
+    // Without it, replaying the device's queue would double-count every
+    // admission in it, which turns a connectivity problem into a figure nobody
+    // can reconcile.
+    return fail('INVALID_QUANTITY', 'An offline scan needs a device reference.')
+  }
+
+  const checked = checkPayload(request.payload, request.cachedTicket, {
+    eventId: request.context.eventId,
+    signingKey: request.context.signingKey,
+  })
+  if (!checked.ok) return checked
+
+  const ticket = checked.value
+  // Checked against the CACHED counter, which may be stale. This is the whole
+  // limitation: it refuses what this device already knows about and cannot
+  // refuse what another device did a second ago.
+  if (ticket.admitted + request.context.count > ticket.admits) {
+    const remaining = Math.max(0, ticket.admits - ticket.admitted)
+    return fail(
+      remaining === 0 && ticket.admits === 1 ? 'TICKET_ALREADY_REDEEMED' : 'TICKET_FULLY_ADMITTED',
+      remaining === 0
+        ? 'That ticket has already been used, according to this device.'
+        : `Only ${remaining} of that ticket's ${ticket.admits} admissions remain, according to this device.`,
+    )
+  }
+
+  const input: AdmitInput = {
+    ticketId: ticket.id,
+    count: request.context.count,
+    gateId: request.context.gateId,
+    operator: request.context.operator,
+    staffAccountId: request.context.staffAccountId ?? null,
+    offline: true,
+    admittedAt: request.context.now ?? new Date().toISOString(),
+  }
+
+  return ok({
+    ticket,
+    input,
+    headline: `${ticket.categoryName} — admitted OFFLINE, to be reconciled`,
+  })
 }

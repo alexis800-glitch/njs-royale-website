@@ -90,3 +90,72 @@ export const LIMITS = {
   /** Most units across the whole order. */
   maxPerOrder: 20,
 } as const
+
+// ---------------------------------------------------------------------------
+// D7 — staff identity
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether a named staff account is the ONLY way to act as staff.
+ *
+ * False today, because no accounts have been provisioned and flipping this
+ * with an empty staff table would lock NJS out of its own dashboard. While it
+ * is false, the per-role shared keys in the environment still work, and that
+ * is a known, named deficiency rather than an oversight: a shared key cannot
+ * say which member of entrance staff scanned a ticket, cannot be revoked for
+ * one person, and cannot be rotated without telling everybody at once.
+ *
+ * Flipping it to true refuses every shared key outright. That is the intended
+ * end state for the live event, and the order of work is:
+ *
+ *   1. apply migrations/002_staff_accounts.sql (needs approval — D16, D7)
+ *   2. create one account per named member of staff
+ *   3. have each of them sign in once, on the device they will use
+ *   4. set this to true in a reviewed commit
+ *   5. delete the TICKETING_STAFF_KEY_* variables from the environment
+ *
+ * Deliberately a constant and not an environment variable, for the same reason
+ * as LIVE_PAYMENTS_AUTHORISED: which authentication mechanism is in force
+ * should not be one dashboard typo away from changing.
+ */
+export const NAMED_STAFF_ACCOUNTS_REQUIRED = false
+
+/** How long a staff session lasts before it has to be re-established. */
+export const STAFF_SESSION_HOURS = 12
+
+/**
+ * Failed sign-ins before an account is locked, and for how long.
+ *
+ * A gate passphrase typed on a phone at an entrance is guessable by anybody who
+ * gets hold of the device, so the limit is low and the lock is long enough to
+ * make guessing useless while still being shorter than a shift.
+ */
+export const STAFF_MAX_FAILED_ATTEMPTS = 5
+export const STAFF_LOCK_MINUTES = 15
+
+// ---------------------------------------------------------------------------
+// D13 — entrance operation
+// ---------------------------------------------------------------------------
+
+/**
+ * FAIL-CLOSED. A ticket cannot be admitted when central verification is
+ * unreachable.
+ *
+ * This is the launch policy, and it is the safe one. A signature proves a
+ * ticket is genuine; it cannot prove it is unused, because a photograph of a
+ * genuine ticket carries a genuine signature. The only thing separating the
+ * first scan from the second is a record of the first, and that record has to
+ * be somewhere every gate can see. So admitting on the signature alone means
+ * accepting that two gates can each admit the same ticket.
+ *
+ * With this false, that cannot happen: an unreachable store refuses the
+ * admission and the guest waits. The cost is a queue at the door during an
+ * outage, which is why §4 of docs/ticketing-gate-operations.md sets out the
+ * backup connectivity NJS needs so that an outage is brief.
+ *
+ * Setting it to true requires MANAGEMENT APPROVAL IN WRITING and a reviewed
+ * commit, not an environment variable — because the risk it accepts is a
+ * commercial one (people inside who did not pay), not a technical one, and the
+ * person accepting it should be the person who owns that risk.
+ */
+export const OFFLINE_ADMISSION_ENABLED = false
