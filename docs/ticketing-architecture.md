@@ -209,9 +209,16 @@ poor light.
 
 | Suite | Count | Covers |
 |---|---|---|
-| Unit | 234 (149 new) | Pricing, capacity, idempotency, signatures, roles, reports, payment boundary |
+| Unit and integration | 298 passed | Pricing, capacity, idempotency, signatures, roles, reports, payment boundary |
+| ⤷ of which synthetic UAT | 64 | 400 booking attempts at volume, the dashboard against its own ledger, the gate |
+| PostgreSQL concurrency | 9 **prepared, skipped, never run** | What the migration's constraints would prove. Needs D16 |
 | Browser | 86 (desktop + phone) | The full journey, the gate, the dashboard, role separation |
 | QR verification | 9 matrices + 15 round-trip decodes | Against independent encoder and decoder |
+
+The synthetic UAT round is reported in full in [ticketing-uat-report.md](ticketing-uat-report.md):
+400 reproducible booking attempts against fictional prices held in test fixtures, every
+payment outcome, 282 gate admissions, 42 re-scans all refused, and the three corrections
+that round produced. Its figures regenerate with `node --no-warnings scripts/ticketing-uat-figures.ts`.
 
 Typecheck clean. The suite is written around what would actually cost NJS money:
 two orders racing for the last ticket; the same code at two gates at once; a short
