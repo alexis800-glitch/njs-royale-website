@@ -47,7 +47,7 @@ is a test of arithmetic, not a forecast.
 | Typecheck | Clean |
 | Production gate (built with `VERCEL_ENV=production`, then served) | Every ticketing surface 404; homepage and `/first-look` unaffected |
 
-**Four defects were found and corrected in this round.** They are in §5.
+**Three defects were found and corrected in this round.** They are in §5.
 
 ### The two synthetic runs
 
