@@ -52,6 +52,16 @@ refuses rather than guessing:
 - **No live payments.** Only a mock provider runs. The Paystack adapter refuses any
   key that is not a test key, and authorising live payments requires changing a
   constant in a reviewed commit — not a setting in a dashboard.
+- **No database.** The Postgres adapter, both migrations and a rollback are written;
+  no database has been provisioned and no migration has been applied. Unset
+  `TICKETING_DATABASE_URL` means the in-memory store, which cannot sell a ticket and
+  says so — rather than a silent connection to somewhere real. See
+  [ticketing-database-plan.md](ticketing-database-plan.md), awaiting approval.
+- **No offline admission.** Fail-closed is the policy: a ticket cannot be admitted
+  when central verification is unreachable. The offline path is written,
+  instrumented and disabled, and enabling it needs management approval in writing
+  and a reviewed commit, because the risk it accepts is commercial rather than
+  technical. See [ticketing-gate-operations.md](ticketing-gate-operations.md).
 
 ## 3. The three categories, as modelled
 
@@ -140,11 +150,19 @@ on the server — the reports endpoint leaves those sections out of the response
 entirely, rather than sending them to be hidden in the page, so there is nothing to
 read in a browser's network tab.
 
-**The permission model is real. The sign-in behind it is not good enough for a live
-event.** Today a role is established by a shared key per role. That cannot say
-*which* member of staff scanned a ticket, cannot be revoked for one person, and
-cannot be rotated without telling everybody at once. It is adequate for a protected
-preview and must be replaced before the event. See decision **D7**.
+**The permission model is real, and the sign-in behind it has now been built —
+but is not yet in force.** Named staff accounts, session tokens, scrypt
+passphrases, per-account lockout, suspension that revokes a live session, and an
+append-only audit trail are implemented and tested. The per-role shared keys still
+work until accounts are provisioned, because flipping the switch with an empty
+staff table would lock NJS out of its own dashboard.
+
+The permission model itself did not change: routes still ask `can(role, permission)`,
+and entrance staff still see no money. Only how the role is established changed.
+Retiring the shared keys is one constant — `NAMED_STAFF_ACCOUNTS_REQUIRED` — and the
+sequence is in [ticketing-staff-accounts.md](ticketing-staff-accounts.md) §6. It
+needs the database first, because a session has to outlive a cold start and be
+visible to every instance. See decision **D7**.
 
 ## 7. Technical notes
 
@@ -168,11 +186,26 @@ loses every order, ticket and admission.
 
 Three requirements are impossible without one shared transactional store —
 preventing overselling, refusing a duplicate scan, and reconciling a bank statement
-months later. A Postgres migration is **written and reviewable at
-`lib/ticketing/migrations/001_ticketing.sql`** and **has not been applied to any
-database.** It prevents overselling with a capacity counter plus a `CHECK`
-constraint rather than a `SELECT sum(...)`, because two transactions can both read
-the same sum under Postgres's default isolation and both proceed.
+months later.
+
+**The Postgres adapter is now written** (`lib/ticketing/postgresStore.ts`), along
+with both migrations and a rollback. **Nothing has been applied and no database has
+been provisioned**, and the in-memory store remains in use everywhere until one is.
+
+Overselling is prevented by a capacity counter plus a `CHECK` constraint rather than
+a `SELECT sum(...)`, because two transactions can both read the same sum under
+Postgres's default isolation and both proceed. The adapter uses a guarded update —
+one statement that both tests the condition and makes the change — so a second
+transaction blocks on the row lock and re-evaluates against the committed value.
+Correctness lives in the constraint, not in the adapter; having both means the guard
+gives a readable message and the constraint gives the guarantee.
+
+Nineteen tests would prove it, using independent connections and separate pools —
+which is not a simulation of two serverless instances but that exact condition.
+**None has ever run.** Ten of them cover survival across a process restart and
+agreement between instances, which the in-memory store cannot be asked about at all.
+The plan, the full migration review, the transaction boundaries and the rollback
+procedure are in [ticketing-database-plan.md](ticketing-database-plan.md).
 
 ### Paystack — one unresolved detail
 
@@ -209,10 +242,12 @@ poor light.
 
 | Suite | Count | Covers |
 |---|---|---|
-| Unit and integration | 298 passed | Pricing, capacity, idempotency, signatures, roles, reports, payment boundary |
+| Unit and integration | 337 passed | Pricing, capacity, idempotency, signatures, roles, reports, payment boundary |
 | ⤷ of which synthetic UAT | 64 | 400 booking attempts at volume, the dashboard against its own ledger, the gate |
-| PostgreSQL concurrency | 9 **prepared, skipped, never run** | What the migration's constraints would prove. Needs D16 |
-| Browser | 86 (desktop + phone) | The full journey, the gate, the dashboard, role separation |
+| ⤷ of which staff accounts | 26 | Passphrase storage, uniform refusals, lockout, revocation, suspension |
+| ⤷ of which gate policy | 13 | Fail-closed, the mid-scan outage, recovery, what offline cannot establish |
+| PostgreSQL | 19 **prepared, skipped, never run** | Nine on the schema's constraints, ten on restarts and multiple instances. Needs D16 |
+| Browser | 104 (desktop + phone) | The full journey, the gate, the dashboard, role separation, the staff HTTP surface |
 | QR verification | 9 matrices + 15 round-trip decodes | Against independent encoder and decoder |
 
 The synthetic UAT round is reported in full in [ticketing-uat-report.md](ticketing-uat-report.md):
@@ -258,9 +293,9 @@ Nothing below can be inferred, and the system refuses rather than guessing.
 
 | # | Decision | Blocks |
 |---|---|---|
-| **D7** | **Staff accounts.** Shared keys cannot identify who scanned a ticket or be revoked individually. Named accounts are needed before the event | Gate audit trail |
-| **D12** | **How many entrances**, and how many scanning devices at each? | Gate deployment |
-| **D13** | **Connectivity at the gate.** If a connected device cannot be guaranteed, the duplicate-admission window in §5 becomes a real operational risk to accept explicitly | Offline policy |
+| **D7** | **Staff accounts.** DESIGNED AND BUILT — see [ticketing-staff-accounts.md](ticketing-staff-accounts.md). Needs the list of named staff (**D7a**), who administers them (**D7b**), and a view on single sign-on (**D7c**) and two-factor for Finance (**D7d**). Needs D16 | Gate audit trail |
+| **D12** | **How many entrances**, and how many scanning devices at each? | Gate deployment, and the rehearsal |
+| **D13** | **Connectivity at the gate.** RESOLVED as policy: fail-closed is adopted, implemented and tested — a ticket cannot be admitted when central verification is unreachable. Confirm it, then arrange the backup connectivity (**D13a**) and rehearsal dates (**D13b**) in [ticketing-gate-operations.md](ticketing-gate-operations.md) | The entrance plan |
 | **D14** | **Door sales?** If tickets may be bought at the entrance, that is a different flow | Scope |
 | **D15** | **Ticket delivery.** Email is assumed. Which sending service? No email is sent today | Delivery |
 
@@ -268,20 +303,29 @@ Nothing below can be inferred, and the system refuses rather than guessing.
 
 | # | Decision | Blocks |
 |---|---|---|
-| **D16** | **Apply the database migration** to a Preview database first. Nothing real can be sold until this exists | Everything |
+| **D16** | **Apply the database migrations** to an isolated database. The adapter, both migrations, the rollback and nineteen tests are written; nothing is applied and no database has been provisioned. **The plan and migration review awaiting approval is [ticketing-database-plan.md](ticketing-database-plan.md)** | Everything |
 | **D17** | **Confirm preview deployment protection** is still in force for this branch, so the prototype is reachable only by NJS. *This could not be verified in this session* | Sharing the preview |
+| **D20** | **Retention.** Orders hold guest names, emails and telephone numbers beside financial records, and nothing deletes them. Finance will want the money records for years; the personal data probably should not be kept that long | Nothing today; cheaper to decide now than to clean up later |
 | **D18** | **Rate limiting** is per-instance and in-memory. A real sale wants it in the shared store or at the edge | Launch hardening |
 | **D19** | **Hold expiry runs on the order path, not a schedule.** A lapsed hold can keep capacity until someone next tries to buy. A scheduled sweep is needed | Accurate availability |
 
 ## 10. Recommended order of work
 
-1. **D1, D2** — nothing can be sold without a price and a capacity.
-2. **D16** — apply the migration to Preview and move the store onto Postgres. This
-   is the largest remaining technical task and everything else depends on it.
-3. **D6, D8** — the merchant account and the bank account.
-4. **D7** — named staff accounts, before any gate rehearsal.
-5. **D15** — email delivery.
-6. **D18, D19** — launch hardening.
+1. **D16** — approve [ticketing-database-plan.md](ticketing-database-plan.md), provision
+   one isolated database, apply the two migrations, run the nineteen PostgreSQL tests.
+   Everything else depends on it, and it is the only item whose answer is evidence
+   rather than a decision.
+2. **D1, D2** — nothing can be sold without a price and a capacity. Marketing's figures
+   drop into one fixture and the whole suite re-runs against them in minutes.
+3. **D7a, D7b** — the list of named staff and who administers them. Then provision the
+   accounts and take the switch-off sequence in
+   [ticketing-staff-accounts.md](ticketing-staff-accounts.md) §6.
+4. **D13a, D13b** — backup connectivity at each entrance, and the gate rehearsal in
+   [ticketing-gate-operations.md](ticketing-gate-operations.md) §5. This is the largest
+   remaining *operational* risk and it is not a software one.
+5. **D6, D8** — the merchant account and the bank account.
+6. **D15** — email delivery.
+7. **D18, D19, D20** — launch hardening and retention.
 7. A full rehearsal on Preview with real staff and real devices, including a
    deliberate connectivity failure at the gate.
 
