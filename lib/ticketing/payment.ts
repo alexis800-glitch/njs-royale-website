@@ -96,6 +96,13 @@ export type PaymentStatus =
  * compares the two; this type deliberately does not pretend they are the same
  * thing, because a payment of the wrong amount is a real event that has to be
  * detectable rather than normalised away.
+ *
+ * It is the amount the transaction was FOR, whatever became of it, so a
+ * declined attempt still reports one and the audit record keeps it. It is never
+ * a claim that money moved: `status` says that, and every adapter must agree on
+ * this, because a caller that had to remember which adapter nulls the amount on
+ * failure would eventually forget. Null means the provider did not say, or said
+ * something we will not read as naira.
  */
 export interface PaymentVerification {
   providerRef: string

@@ -47,8 +47,25 @@ import type {
 export interface PaymentEventRecord {
   id: string
   orderId: string
-  /** The provider's own event or reference id. The idempotency key. */
+  /**
+   * Unique per DELIVERED EVENT. The idempotency key, with `provider`.
+   *
+   * Deliberately NOT the transaction reference. Several events share one
+   * transaction — a session is initialised, then it succeeds, then perhaps it
+   * is refunded — so keying on the transaction makes the second and third
+   * collide with the first and be discarded as duplicates. That is not a
+   * hypothetical: it silently swallowed every `succeeded` audit record here,
+   * which in turn left refunds unable to find the transaction to reverse.
+   *
+   * Use the provider's own event id where it has one, and otherwise a value
+   * that includes the kind (`init:<ref>`, `BANK-<statement ref>`).
+   */
   providerRef: string
+  /**
+   * The provider's transaction reference, for a later refund. NOT unique per
+   * event, which is exactly why it is not the key above.
+   */
+  transactionRef: string | null
   provider: string
   /** 'initialised' | 'succeeded' | 'failed' | 'refunded' | 'declared' | 'verified' */
   kind: string

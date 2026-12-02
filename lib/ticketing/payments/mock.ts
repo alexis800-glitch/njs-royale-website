@@ -158,8 +158,12 @@ function toVerification(record: MockRecord): PaymentVerification {
   return {
     providerRef: record.providerRef,
     status: record.status,
-    // A failed or abandoned payment reports no amount, as a real one would not.
-    amount: record.status === 'succeeded' ? record.amount : null,
+    // The amount this transaction was FOR, whatever became of it — which is
+    // what a real provider reports, and what the audit record should hold for a
+    // declined attempt. It is not a claim that money moved: the service checks
+    // `status` before it ever looks at `amount`, so a failed payment cannot be
+    // settled on the strength of a matching figure.
+    amount: record.amount,
     // Stable per reference and per outcome, so replaying a webhook is detected
     // as a duplicate rather than processed twice.
     eventId: `MOCKEVT-${record.providerRef}-${record.status}`,

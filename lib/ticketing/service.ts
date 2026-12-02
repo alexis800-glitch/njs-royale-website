@@ -224,7 +224,10 @@ export async function createOrder(
   await deps.store.recordPaymentEvent({
     id: newId(),
     orderId: order.id,
-    providerRef: session.value.providerRef,
+    // Prefixed, so initialising a session does not occupy the key that the
+    // provider's own success event will need.
+    providerRef: `init:${session.value.providerRef}`,
+    transactionRef: session.value.providerRef,
     provider: session.value.provider,
     kind: 'initialised',
     amount: total,
@@ -284,7 +287,10 @@ export async function settlePayment(
   const recorded = await deps.store.recordPaymentEvent({
     id: newId(),
     orderId: order.id,
-    providerRef: verification.providerRef,
+    // The provider's own event id, which is what makes a redelivered webhook
+    // recognisable as the same event rather than a second payment.
+    providerRef: verification.eventId,
+    transactionRef: verification.providerRef,
     provider: deps.payments.id,
     kind: verification.status,
     amount: verification.amount,
@@ -406,6 +412,7 @@ export async function verifyTransfer(
     // The bank reference is the idempotency key: entering the same statement
     // line twice is the mistake this guards.
     providerRef: `BANK-${request.bankReference.trim()}`,
+    transactionRef: request.bankReference.trim(),
     provider: 'bank-transfer',
     kind: 'verified',
     amount: { minor: request.confirmedAmountMinor, currency: order.total.currency },
@@ -514,9 +521,11 @@ export async function refundOrder(
 
   const events = await deps.store.paymentEventsFor(order.id)
   const succeeded = events.find((e) => e.kind === 'succeeded')
-  if (succeeded && deps.payments.capabilities.refunds) {
+  if (succeeded?.transactionRef && deps.payments.capabilities.refunds) {
     const outcome = await deps.payments.refund({
-      providerRef: succeeded.providerRef,
+      // The TRANSACTION reference, not the event id: a refund reverses a
+      // transaction, not a notification about one.
+      providerRef: succeeded.transactionRef,
       amount: order.total,
       reason,
     })

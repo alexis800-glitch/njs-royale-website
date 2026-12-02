@@ -184,10 +184,19 @@ create table if not exists ticket_payment_events (
   id            uuid        primary key default gen_random_uuid(),
   order_id      uuid        not null references ticket_orders (id) on delete cascade,
   provider      text        not null,
-  -- The provider's own event or transaction id. THE IDEMPOTENCY KEY: a webhook
+  -- The provider's own EVENT id. THE IDEMPOTENCY KEY, with provider: a webhook
   -- delivered twice inserts once, and the second insert is a no-op through
   -- `on conflict do nothing`. Same shape the registrations table already uses.
+  --
+  -- Deliberately NOT the transaction reference. Several events share one
+  -- transaction -- a session is initialised, then it succeeds, then perhaps it
+  -- is refunded -- so keying on the transaction makes the later ones collide
+  -- with the first and be discarded. Initialisation therefore stores
+  -- 'init:<ref>' and a verified transfer stores 'BANK-<statement ref>'.
   provider_ref  text        not null,
+  -- The transaction to reverse if this order is refunded. Not unique per event,
+  -- which is precisely why it is not the key.
+  transaction_ref text,
   kind          text        not null,
   amount_minor  bigint,
   currency      text,
