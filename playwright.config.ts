@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// Rendered review of the social section, desktop and mobile.
+// Rendered review, desktop and mobile: the social section, and the ticketing
+// journey from selection through payment to an issued QR ticket, the dashboard
+// and the entrance console.
 //
 // It runs against a real build served with VERCEL_ENV=preview, because that is
 // the only environment where unconfirmed accounts render at all — on a
@@ -38,7 +40,19 @@ export default defineConfig({
   webServer: {
     command: `npx next start -p ${PORT}`,
     url: `${BASE_URL}/`,
-    env: { VERCEL_ENV: 'preview' },
+    env: {
+      VERCEL_ENV: 'preview',
+      // Staff keys for the ticketing dashboard and entrance console. Test
+      // values, long enough to be accepted, and never used anywhere else.
+      TICKETING_STAFF_KEY_TICKETING_ADMIN: 'e2e-ticketing-admin-key-not-a-secret',
+      TICKETING_STAFF_KEY_FINANCE: 'e2e-finance-key-not-a-secret-value',
+      TICKETING_STAFF_KEY_ENTRANCE: 'e2e-entrance-key-not-a-secret-value',
+      TICKETING_STAFF_KEY_MANAGEMENT: 'e2e-management-key-not-a-secret-val',
+      // The suite walks the journey many times over and would otherwise
+      // exhaust the per-instance rate limiter, where every local caller
+      // collapses to one bucket.
+      TICKETING_RATE_LIMIT_MAX: '2000',
+    },
     reuseExistingServer: true,
     timeout: 120_000,
     stdout: 'ignore',
