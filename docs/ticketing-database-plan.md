@@ -291,9 +291,30 @@ ideal.
 
 ---
 
-## 7. What I need from you
+## 7. Approved — and what happens next
 
-| | Decision | Why it blocks |
+**Approved by Mrs. Shuler, 2 December 2026**, with these decisions:
+
+| | Decision | Where it is reflected |
+|---|---|---|
+| 1 | A new, empty Neon project dedicated to ticketing development | [ticketing-provisioning-runbook.md](ticketing-provisioning-runbook.md) §1 |
+| 2 | Credentials managed by Veridion; no secrets in GitHub, chat or logs | Runbook §7 records identifiers only |
+| 3 | The ticketing database is configured for **Preview only** | Runbook §2 |
+| 4 | A separate disposable database for the 19 tests | Runbook §1 — two databases, one branch |
+| 5 | **D20 retention stays open** pending Finance and legal approval, before any real customer data is collected | Runbook §6 |
+| 6 | Verify Neon–Vercel preview branching is still disabled before provisioning | Runbook §4 step 0 — **needs console access I do not have** |
+
+Entrance policy confirmed as **fail-closed**: no admission without successful online
+verification. Already implemented and tested — see
+[ticketing-gate-operations.md](ticketing-gate-operations.md).
+
+**The exact proposed identifiers, the isolation verification and the dry-run results are in
+[ticketing-provisioning-runbook.md](ticketing-provisioning-runbook.md)**, which is the
+document now awaiting review. Nothing has been provisioned.
+
+### The questions this plan originally asked, for the record
+
+| | Decision | Why it blocked |
 |---|---|---|
 | **1** | **May a new, empty ticketing database be created** — and as a new Neon project (recommended) or an empty branch in the existing one? | Nothing in §6 can run without it |
 | **2** | **Who provisions it and holds the credential?** | The connection string has to reach Vercel's Preview environment, and it should not travel through a chat message |
@@ -302,21 +323,11 @@ ideal.
 | **5** | **D20 (new): how long are ticketing records kept?** Orders hold guest names, emails and telephone numbers next to financial records. Finance will want the money records for years; the personal data probably should not be kept that long | Nothing deletes anything today. A decision now is cheaper than a clean-up later |
 | **6** | **Confirm the Neon–Vercel integration is still disconnected** and preview branching still off | It is the mechanism that nearly put a copy of real guest registrations into every preview deployment |
 
-On approval of 1–4, the sequence is:
-
-```
-# 1. dry run — prints the target, checks isolation, changes nothing
-TICKETING_DATABASE_URL=... node --no-warnings scripts/migrate-ticketing.ts
-
-# 2. apply, each migration in its own transaction
-TICKETING_DATABASE_URL=... node --no-warnings scripts/migrate-ticketing.ts --apply
-
-# 3. run all nineteen tests against the disposable database
-TICKETING_TEST_DATABASE_URL=... npm test
-```
-
-Then the results, and the Preview deployment running on the durable store with named
-staff accounts — which is the point at which this stops being a prototype.
+The full sequence now lives in
+[ticketing-provisioning-runbook.md](ticketing-provisioning-runbook.md) §4, with one change
+from the sketch that was here: **the test database is migrated first, not Preview.** No
+PostgreSQL server has ever parsed these migrations, so the first apply should land in the
+database that exists to be thrown away.
 
 ---
 

@@ -80,19 +80,60 @@ console.log(`Target host:     ${target.host}`)
 console.log(`Target database: ${target.database}`)
 console.log('')
 
+/** Printed without a stack trace, and never with a credential in it. */
+function reportConnectionFailure(error: unknown): never {
+  const code = error && typeof error === 'object' && 'code' in error
+    ? String((error as { code?: unknown }).code)
+    : null
+  const message = error instanceof Error ? error.message : String(error)
+
+  console.error('Could not connect to the target database.')
+  console.error(`  ${message}`)
+  if (code) console.error(`  code: ${code}`)
+  console.error('')
+  // The three failures that actually happen, in the order they happen.
+  if (code === 'ENOTFOUND') {
+    console.error('The host does not resolve. Check the connection string’s host.')
+  } else if (code === '28P01') {
+    console.error('The host answered and refused the credential. Right database, wrong role or password.')
+  } else if (code === '3D000') {
+    console.error('The host and role are right, but that database does not exist yet.')
+  }
+  console.error('Nothing was applied.')
+  process.exit(1)
+}
+
 async function main() {
-  const pool = new pg.Pool({ connectionString: url, max: 1 })
+  // Checked BEFORE connecting: an operator who forgets --confirm should be
+  // told so immediately, not after a connection attempt that may itself fail
+  // and hide the real problem.
+  if (rollback && confirmed !== target.database) {
+    console.error('REFUSING: --rollback needs --confirm <database> naming the target exactly.')
+    console.error(`Expected: --confirm ${target.database}`)
+    console.error('')
+    console.error('This drops every ticketing table and cannot be undone. If a guest has')
+    console.error('bought a ticket against this database, do not run it at all — that is')
+    console.error('not a rollback, it is data destruction.')
+    process.exit(1)
+  }
+
+  const pool = new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 15_000 })
   try {
     // ── The isolation check ─────────────────────────────────────────────────
     // A `registrations` table here means this is the website's own database.
     // That is the mistake with the worst consequences, so it is checked against
     // the database itself rather than inferred from the variable's name.
-    const registrations = await pool.query<{ exists: boolean }>(
-      `select exists (
-         select 1 from information_schema.tables
-          where table_schema = 'public' and table_name = 'registrations'
-       ) as exists`,
-    )
+    let registrations: { rows: { exists: boolean }[] }
+    try {
+      registrations = await pool.query<{ exists: boolean }>(
+        `select exists (
+           select 1 from information_schema.tables
+            where table_schema = 'public' and table_name = 'registrations'
+         ) as exists`,
+      )
+    } catch (error) {
+      reportConnectionFailure(error)
+    }
     if (registrations.rows[0]?.exists) {
       console.error('REFUSING: this database contains a `registrations` table.')
       console.error('That means it is the website’s own database, not an isolated')
@@ -116,15 +157,7 @@ async function main() {
     console.log('')
 
     if (rollback) {
-      if (confirmed !== target.database) {
-        console.error('REFUSING: --rollback needs --confirm <database> naming the target exactly.')
-        console.error(`Expected: --confirm ${target.database}`)
-        console.error('')
-        console.error('This drops every ticketing table and cannot be undone. If a guest has')
-        console.error('bought a ticket against this database, do not run it at all — that is')
-        console.error('not a rollback, it is data destruction.')
-        process.exit(1)
-      }
+      // The confirmation was checked before the connection was opened.
       console.log('ROLLBACK: dropping every ticketing table.')
       await pool.query(readFileSync(ROLLBACK, 'utf8'))
       console.log('Done. Every ticketing table has been dropped.')

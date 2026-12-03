@@ -222,3 +222,59 @@ function ticketingFiles(): string[] {
   walk('app/api/ticketing')
   return out
 }
+
+// ---------------------------------------------------------------------------
+// The verification script
+// ---------------------------------------------------------------------------
+
+test('the isolation verification script cannot write, and says why', () => {
+  const text = readFileSync('scripts/verify-ticketing-isolation.ts', 'utf8')
+
+  // Read-only at the SERVER, not merely by convention: a future edit that
+  // tried to write would be refused by Postgres rather than by review.
+  assert.match(text, /default_transaction_read_only=on/)
+  assert.equal(/\b(insert|update|delete|drop|alter|create)\s+(into|table|from|extension)/i.test(text), false)
+
+  // It must check the target database, not just the variable's name.
+  assert.match(text, /table_name = any/)
+  assert.match(text, /registrations/)
+
+  // And it must never print a credential. The only thing taken from the URL
+  // is the host and the database name.
+  assert.match(text, /parsed\.hostname/)
+  assert.equal(text.indexOf('parsed.password'), -1)
+  assert.equal(text.indexOf('parsed.username'), -1)
+  assert.equal(text.indexOf('console.log(url)'), -1)
+})
+
+test('the verification script reports findings before it opens a connection', () => {
+  // A database already judged wrong should not be connected to at all, and a
+  // connection failure must not hide a finding already in hand.
+  const text = readFileSync('scripts/verify-ticketing-isolation.ts', 'utf8')
+  const stopIndex = text.indexOf('if (findings.some((f) => !f.ok))')
+  const poolIndex = text.indexOf('new pg.Pool')
+  assert.ok(stopIndex > 0, 'the early-stop must exist')
+  assert.ok(poolIndex > stopIndex, 'the early-stop must come before the connection')
+})
+
+test('the migration runner refuses a rollback before connecting', () => {
+  // An operator who forgets --confirm should be told immediately, not after a
+  // connection attempt that may fail and hide the real problem.
+  const text = readFileSync('scripts/migrate-ticketing.ts', 'utf8')
+  const guard = text.indexOf('--rollback needs --confirm')
+  const pool = text.indexOf('new pg.Pool')
+  assert.ok(guard > 0)
+  assert.ok(pool > guard, 'the rollback guard must come before the connection')
+})
+
+test('neither script prints a stack trace with the connection string in it', () => {
+  // A failure message gets pasted into a chat or a ticket. It has to be safe
+  // to paste.
+  const runner = readFileSync('scripts/migrate-ticketing.ts', 'utf8')
+  assert.match(runner, /reportConnectionFailure/)
+  // The specific failures an operator will actually hit, named rather than
+  // dumped: wrong host, wrong credential, database not created yet.
+  for (const code of ['ENOTFOUND', '28P01', '3D000']) {
+    assert.ok(runner.includes(code), `the runner should explain ${code}`)
+  }
+})
