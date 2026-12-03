@@ -278,3 +278,103 @@ test('neither script prints a stack trace with the connection string in it', () 
     assert.ok(runner.includes(code), `the runner should explain ${code}`)
   }
 })
+
+// ---------------------------------------------------------------------------
+// Role permissions — hard failures, both directions
+// ---------------------------------------------------------------------------
+//
+// These assert the SOURCE of the verification script rather than its runtime
+// behaviour, because every one of these checks needs a live database and none
+// exists yet. They are here because the distinction between "fails" and
+// "mentions" is exactly what was asked to change, and a source assertion holds
+// that distinction in place against a future edit that softens it back.
+//
+// The runtime proof is the script's own output against the real target, which
+// is step 2 of docs/ticketing-provisioning-runbook.md §4.
+
+const ISOLATION_SCRIPT = 'scripts/verify-ticketing-isolation.ts'
+
+test('a role reaching another database is a failure, not a note', () => {
+  const text = readFileSync(ISOLATION_SCRIPT, 'utf8')
+
+  // The soft note this replaced pushed a finding with ok: true directly,
+  // bypassing the fail() helper. Only the two helpers may push, so a "pass
+  // with a worry" cannot be smuggled back in.
+  const pushes = text.split('findings.push({').length - 1
+  assert.equal(
+    pushes,
+    2,
+    'only pass() and fail() may push a finding; found a third call site',
+  )
+  assert.match(text, /function pass\([\s\S]{0,120}findings\.push\(\{ ok: true/)
+  assert.match(text, /function fail\([\s\S]{0,120}findings\.push\(\{ ok: false/)
+
+  for (const phrase of [
+    'this role reaches only its own database',
+    'the peer ticketing role cannot connect here',
+    'this credential cannot open the peer database',
+    'PUBLIC cannot connect to this database',
+  ]) {
+    assert.ok(text.includes(phrase), `missing check: ${phrase}`)
+  }
+})
+
+test('both roles are checked, in both directions', () => {
+  const text = readFileSync(ISOLATION_SCRIPT, 'utf8')
+  // Outward: can this role reach the peer's database?
+  assert.match(text, /connectableDatabases\(pool, 'current_user'/)
+  // Inward: can the peer role reach this one? A one-directional check passes
+  // while the other role still has the way in.
+  assert.match(text, /connectableDatabases\(pool, `'\$\{peerRole\}'`/)
+})
+
+test('an undeterminable privilege is a failure, never a pass', () => {
+  const text = readFileSync(ISOLATION_SCRIPT, 'utf8')
+  // has_database_privilege throws if the role does not exist, and "the role
+  // does not exist yet" must not read as "the role cannot connect".
+  assert.match(text, /treating as a failure rather than assuming/)
+  // And the peer could not be worked out at all is also a failure: a check
+  // that cannot be made is not a check that passed.
+  assert.match(text, /the peer database could not be worked out/)
+})
+
+test('a null database ACL is a failure, because the default grants PUBLIC CONNECT', () => {
+  const text = readFileSync(ISOLATION_SCRIPT, 'utf8')
+  // This is the subtle one. A null datacl is not missing information — it means
+  // Postgres's default ACL applies, and that grants CONNECT to PUBLIC, which is
+  // every role on the cluster including the peer.
+  assert.match(text, /datacl is null, so the default ACL applies and PUBLIC HAS CONNECT/)
+  assert.match(text, /revoke connect on database/)
+})
+
+test('the check is empirical as well as declarative', () => {
+  const text = readFileSync(ISOLATION_SCRIPT, 'utf8')
+  // A privilege table can be read wrongly; a refused connection cannot. The
+  // script takes the credential it was given, points it at the peer database,
+  // and requires the connection to be refused.
+  assert.match(text, /async function connectionRefused/)
+  assert.match(text, /CONNECTED to \$\{peerDatabase\} with this credential/)
+  // Even the probe opens read-only, so the failure case — where it connects
+  // and should not have — cannot itself write anything.
+  const probeSection = text.slice(text.indexOf('async function connectionRefused'))
+  assert.match(probeSection, /default_transaction_read_only=on/)
+})
+
+test('sharing a host with the registrations database is a failure', () => {
+  const text = readFileSync(ISOLATION_SCRIPT, 'utf8')
+  // A separate database on a shared cluster is a legitimate arrangement in
+  // general. It is not the architecture NJS approved, which is a separate Neon
+  // project, so the check holds the decision rather than the general principle.
+  assert.match(text, /the SAME HOST as \$\{name\}/)
+  assert.match(text, /The approved architecture is a separate Neon project/)
+})
+
+test('the peer database and role can be named explicitly', () => {
+  const text = readFileSync(ISOLATION_SCRIPT, 'utf8')
+  // The names are a proposal until Veridion provisions them, so neither is
+  // hard-coded into the check itself.
+  assert.match(text, /--peer-role/)
+  assert.match(text, /flag\('--peer'\)/)
+  assert.match(text, /njs_ticketing_preview/)
+  assert.match(text, /njs_ticketing_test/)
+})

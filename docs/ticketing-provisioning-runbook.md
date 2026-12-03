@@ -18,20 +18,25 @@ key, no Vercel token, no Neon or Vercel CLI, no `psql`, and no container runtime
 
 | You asked for | Status |
 |---|---|
-| Exact proposed project, database and branch identifiers | **§1–§3 below.** Proposed, not created |
-| Verify isolation | **§3 and §6.** Eleven code-level checks run today and pass; a read-only script verifies the real target before any migration |
-| Show the dry-run results | **Partially — §5.** The refusal paths are real output. The dry run *against the target* cannot be produced until the target exists, because it queries that database |
-| Verify Neon–Vercel preview branching is disabled (decision 6) | **I cannot.** It needs Neon and Vercel console access. §4 step 0 is the check for you to perform, with what to look for |
+| Exact proposed project, database and branch identifiers | **§1–§2.** Proposed, not created |
+| Restrict the credential to the authorised ticketing Preview deployment | **Done — §2.** Scoped to Preview *and* the Git branch `feat/event-ticketing`, with the override hazard this project has met before written out |
+| Fail the isolation check if either role can reach the other's database | **Done — §3.** Four new hard failures, both roles, both directions, plus an empirical connection probe |
+| Verify isolation against the real target | **§3.** Twenty-two code-level checks pass today; the read-only script verifies the target before any migration |
+| Show the actual dry-run output | **Partially — §5.** The refusal paths are real output. The dry run *against the target* queries that database, so it cannot exist before the database does |
+| Verify Neon–Vercel preview branching is disabled (decision 6) | **I cannot.** Needs console access. §4 step 0 is the check, written out for whoever can perform it |
+| Test the migrations on a disposable local PostgreSQL | **Blocked again — see below** |
 
-I also tried to produce a genuine dry run against a disposable local PostgreSQL, so the
-SQL would be proved before touching Neon at all. Installing a PostgreSQL build succeeded;
-**executing it was blocked by this environment's safety controls**, and I did not work
-around that. §8 asks whether to pursue it.
+**On the local PostgreSQL.** Thank you for authorising it; it is the right idea and it would
+remove the one real unknown before step 4. I installed a PostgreSQL 17 build into a scratch
+directory successfully, and **this environment refused to execute it a second time**, on the
+same grounds as before — running a downloaded server binary. Your condition was "provided it
+can run without bypassing security restrictions", and it cannot, so I stopped rather than
+looking for a way around. §8 item 4 is the one-line permission that would unblock it.
 
-**So one thing is unproven and worth stating plainly: no PostgreSQL server has ever parsed
-these migrations.** I found one syntax error by reading (a missing comma between two CTEs)
-and fixed it; there may be another. That is the reason for the apply order in §4 — the
-**test** database first, never Preview first.
+**So one thing remains unproven, and it is worth stating plainly: no PostgreSQL server has
+ever parsed these migrations.** I found one syntax error by reading (a missing comma between
+two CTEs) and fixed it; there may be another. That is the whole reason for the apply order in
+§4 — the **test** database first, never Preview first.
 
 ---
 
@@ -96,24 +101,67 @@ demonstrated against it, though it holds no real customer data and is not intend
 
 ## 2. Proposed Vercel configuration
 
-| Variable | Value | Target | Sensitive |
-|---|---|---|---|
-| `TICKETING_DATABASE_URL` | **pooled** string for `njs_ticketing_preview` | **Preview only** | Yes |
+**Corrected on your instruction (point 1): the credential is scoped to the one authorised
+ticketing branch, not to every Preview deployment.**
+
+| Variable | Value | Environment | Git branch | Sensitive |
+|---|---|---|---|---|
+| `TICKETING_DATABASE_URL` | **pooled** string for `njs_ticketing_preview` | Preview | **`feat/event-ticketing`** | Yes |
+
+In Vercel: *Settings → Environment Variables → Add*, value, environment **Preview**, then
+**"Apply to a specific Git branch"** → `feat/event-ticketing`, and mark it Sensitive.
 
 That is the only change. Specifically:
 
+- **Branch-scoped, not target-wide.** A target-wide Preview variable is handed to *every*
+  preview deployment of *every* branch, including branches nobody has pushed yet. There is
+  no reason for a deployment of an unrelated branch to hold a working database credential,
+  and scoping removes the question.
 - **Not set on Production.** Every ticketing surface 404s there — verified by building with
   `VERCEL_ENV=production` and serving the build. A connection string there would be a
   credential with no purpose, which is a credential with only downside.
 - **Not set on Development** unless somebody wants to run the durable store locally; the
   in-memory store is the better local default and needs nothing.
-- **Not branch-scoped.** A branch-scoped Preview variable *overrides* a target-wide one,
-  which is precisely how the configured Preview database was silently ignored last time.
 - `TICKETING_TEST_DATABASE_URL` is **never set in Vercel.** It belongs in a local shell.
 
 Use the **pooled** string for the application and the **direct/unpooled** string for
 migrations and for the test suite. Serverless functions open many short-lived connections
 and want the pooler; a migration wants one honest session with no pooler in between.
+
+### One thing to know about branch scoping, since it has bitten this project
+
+A branch-scoped Preview variable **overrides** a target-wide one of the same name. That
+override is exactly how the deliberately-configured Preview database came to be silently
+ignored last time (`docs/registration-meta-verification.md`): Neon's integration *created*
+a branch-scoped `DATABASE_URL`, which shadowed the one somebody had set on purpose.
+
+Branch scoping is not the hazard; an **unnoticed** branch-scoped variable is. Two things
+keep this from repeating:
+
+1. **There must be no target-wide `TICKETING_DATABASE_URL` at all** — so there is nothing
+   for the branch-scoped one to shadow, and nothing to disagree with it.
+2. **No integration may create variables.** Preview branching stays disabled and the
+   variable is set by hand, once (step 0, and decision 6).
+
+**The failure mode to recognise.** If the branch is renamed, or the work moves to another
+branch, the scoped variable silently stops applying. `TICKETING_DATABASE_URL` is then
+unset, and the deployment falls back to the in-memory store. That **fails closed** — no
+connection to anything real, which is the right direction — but it looks like a broken
+deployment rather than a configuration one. So after any branch rename, or on any new
+branch, check:
+
+```
+GET /api/ticketing/session   with a staff key   →   "durableStore": true
+```
+
+`false` there means the variable is not reaching the deployment, not that the database is
+broken. That field exists for exactly this.
+
+Two things worth confirming in the console while you are there, both of which I cannot
+check: that preview deployments built from **forks** do not receive environment variables
+(Vercel's default, but worth seeing), and the state of **Deployment Protection** for this
+project — **D17**, still unverified. The two are complementary: branch scoping limits
+*which deployments* hold the credential, deployment protection limits *who can open them*.
 
 ---
 
@@ -145,29 +193,80 @@ Read-only, and read-only *at the server*: the session is opened with
 later edit to the script attempted one. It prints host and database name only — never a
 credential — so its output is safe to paste into a review.
 
-It checks: the value differs from every live variable; the session really is read-only; it
-connected to the database the URL names; **no `registrations` table is present**; nothing
-is present but ticketing tables; which databases exist on the cluster; and whether this
-role can reach any database beyond its own.
+### What it checks — and what now FAILS rather than being mentioned
 
-### Recommended, after the roles exist
+**Corrected on your instruction (point 2).** Role reachability was reported as a note on
+the reasoning that a managed provider's owner role often can reach more than its own
+database. That was too lenient: it meant the check could pass while the two roles could
+still reach each other. All four of these are now hard failures that exit non-zero.
 
-Tighten each role to its own database, so isolation survives a mistyped connection string:
+| Check | Fails when |
+|---|---|
+| Value differs from every live variable | Identical to `DATABASE_URL` and friends — **or on the same host**, because the approved architecture is a separate Neon *project* |
+| Session is read-only | `transaction_read_only` is not `on` |
+| Connected to the database the URL names | They disagree |
+| **No `registrations` table present** | It is there — this is the website's own database |
+| Nothing present but ticketing tables | Anything else is in `public` |
+| **PUBLIC cannot connect to this database** | `datacl` grants PUBLIC `CONNECT`, **including when `datacl` is null** |
+| **This role reaches only its own database** | It holds `CONNECT` on any other |
+| **The peer ticketing role cannot connect here** | The other role holds `CONNECT` on this database |
+| **This credential cannot open the peer database** | An actual connection attempt *succeeds* |
+
+Four things about that list are worth drawing out:
+
+**Both directions, both roles.** "Can preview reach test" and "can test reach preview" are
+different questions. A one-directional check passes while the other role still has the way
+in, so both are asked explicitly — `has_database_privilege` for the connected role *and*
+for the named peer role.
+
+**A null `datacl` is a failure, not missing information.** PostgreSQL's default ACL grants
+`CONNECT` to `PUBLIC`, so a database with no explicit ACL is open to every role on the
+cluster — including the peer. Reading null as "nothing to see" would be the exact wrong
+conclusion.
+
+**"Could not determine" is a failure.** `has_database_privilege` throws if the role does
+not exist, and "the role does not exist yet" must not be allowed to read as "the role
+cannot connect". Same for the peer name: if it cannot be worked out, the check fails and
+asks for `--peer` rather than quietly skipping.
+
+**One check is empirical.** A privilege table can be read wrongly; a refused connection
+cannot. The script takes the credential it was given, points it at the peer database, and
+requires the attempt to be **refused**. (That probe also opens read-only, so in the failure
+case — where it connects and should not have — it still cannot write.)
+
+### The revokes, which are now required rather than recommended
+
+Run these as the project owner after creating the roles. Without them the verification
+script will fail, which is the intended behaviour.
 
 ```sql
--- as the project owner, connected to njs_ticketing_preview
+-- connected to njs_ticketing_preview
 revoke connect on database njs_ticketing_preview from public;
 revoke connect on database njs_ticketing_preview from njs_ticketing_test;
 
--- and connected to njs_ticketing_test
+-- connected to njs_ticketing_test
 revoke connect on database njs_ticketing_test from public;
 revoke connect on database njs_ticketing_test from njs_ticketing_preview;
 ```
 
-The verification script reports which databases the role can reach, so the effect is
-visible rather than assumed. Neon may not permit every revoke on every plan; if one is
-refused, the script will say so and it is a note rather than a blocker for a development
-database.
+Neon creates a default database with a new project (usually `neondb`). If either role holds
+`CONNECT` on it, the script will say so by name and the remedy is the same shape:
+
+```sql
+revoke connect on database neondb from njs_ticketing_preview;
+revoke connect on database neondb from njs_ticketing_test;
+```
+
+If Neon's plan refuses a revoke, **send me what it said.** It is no longer something to
+note and move past — it would mean the isolation that was asked for cannot be established
+as stated, and that is a decision for you rather than a caveat for me to bury.
+
+If the peer names differ from §1, pass them:
+
+```bash
+node --no-warnings scripts/verify-ticketing-isolation.ts --test \
+  --peer <other database> --peer-role <other role>
+```
 
 ---
 
@@ -193,10 +292,15 @@ database.
 **If any of that is not as described, stop and tell me.** It changes the risk of everything
 below.
 
-### Step 1 — create the project and databases
+### Step 1 — create the project, databases and roles
 
 In the Neon console: new project `njs-ticketing`, PostgreSQL 17. Rename the default branch
 to `development`. Create the two databases and two roles from §1.
+
+### Step 1a — apply the revokes
+
+The four statements in §3, plus the `neondb` pair if Neon created a default database. The
+verification script in step 2 will fail without them, by design.
 
 ### Step 2 — verify isolation on the TEST database
 
@@ -205,7 +309,16 @@ export TICKETING_TEST_DATABASE_URL='<direct string for njs_ticketing_test>'
 node --no-warnings scripts/verify-ticketing-isolation.ts --test
 ```
 
-Expect every check to pass and *"the database is empty"*. **If anything fails, stop.**
+Expect every check to pass and *"the database is empty"*. **If anything fails, stop** —
+including a role-reachability failure, which is now a stop rather than a note.
+
+Run it for the **preview** database too, before step 6, so both directions are verified
+from both sides:
+
+```bash
+TICKETING_DATABASE_URL='<direct string for njs_ticketing_preview>' \
+  node --no-warnings scripts/verify-ticketing-isolation.ts
+```
 
 ### Step 3 — dry run against the TEST database
 
@@ -249,7 +362,10 @@ node --no-warnings scripts/migrate-ticketing.ts --apply
 ### Step 7 — wire Preview up
 
 Set `TICKETING_DATABASE_URL` in Vercel to the **pooled** `njs_ticketing_preview` string,
-**Preview target only**, marked Sensitive. Redeploy the branch.
+environment **Preview**, applied to the Git branch **`feat/event-ticketing`** only, marked
+Sensitive. Confirm there is **no target-wide `TICKETING_DATABASE_URL`** — a branch-scoped
+variable overrides a target-wide one, and having both is how the wrong database gets used
+without anybody noticing. Then redeploy the branch.
 
 Then confirm, on the Preview deployment:
 
@@ -353,11 +469,36 @@ Checks
                                                               exit 1
 ```
 
-Two things worth noting from that last pair. The failure report is printed **before any
-connection is opened** — a database already judged wrong should not be connected to at
-all, and a connection failure must not hide a finding already in hand. And no output
-anywhere contains a password: host and database name only, so these can be pasted into a
-review.
+And the correction from point 2, which is now a failure rather than a note — a ticketing
+database on the same host as the registrations one:
+
+```
+$ DATABASE_URL='postgres://…@ep-shared.neon.tech/njs_production' \
+  TICKETING_DATABASE_URL='postgres://…@ep-shared.neon.tech/njs_ticketing_preview' \
+    node --no-warnings scripts/verify-ticketing-isolation.ts
+NJS ticketing — database isolation verification
+==============================================================
+Variable under test: TICKETING_DATABASE_URL
+Host:                ep-shared.neon.tech
+Database:            njs_ticketing_preview
+
+Checks
+--------------------------------------------------------------
+  FAIL  distinct from DATABASE_URL
+        a different database but the SAME HOST as DATABASE_URL (ep-shared.neon.tech).
+        The approved architecture is a separate Neon project, so this is not
+        isolated as agreed.
+  ...
+1 check(s) FAILED. Do not migrate this database.
+                                                              exit 1
+```
+
+Three things worth noting. The failure report is printed **before any connection is
+opened** — a database already judged wrong should not be connected to at all, and a
+connection failure must not hide a finding already in hand. No output anywhere contains a
+password: host and database name only, so these can be pasted into a review. And the
+role-permission checks do not appear above because they need a live database; their
+output arrives at step 2.
 
 ### What step 3 will print — and cannot be produced yet
 
@@ -425,22 +566,31 @@ GitHub, in chat, or in any log** (decision 2).
 | Test database | `njs_ticketing_test` |
 | Test role | `njs_ticketing_test` |
 | Credentials held by | *(who, and where)* |
-| Vercel variable | `TICKETING_DATABASE_URL`, Preview only, Sensitive |
+| Vercel variable | `TICKETING_DATABASE_URL`, Preview, branch `feat/event-ticketing`, Sensitive |
+| No target-wide `TICKETING_DATABASE_URL` | *(confirmed by whom)* |
 | Preview branching confirmed off | *(date, by whom)* |
+| Revokes applied (§3) | *(date, by whom; note any Neon refused)* |
+| Isolation check — test database | *(date, result — paste the output)* |
+| Isolation check — preview database | *(date, result)* |
+| Dry run — test database | *(date, output sent to Mrs. Shuler)* |
 | Migrations applied — test | *(date, by whom)* |
 | 19 tests run — result | *(date, result)* |
 | Migrations applied — preview | *(date, by whom)* |
+| Deployment protection confirmed (D17) | *(date, by whom)* |
 
 ---
 
 ## 8. What I need from you
 
+Identifiers approved. Both corrections made. The remaining items are the ones that need a
+console or a credential I do not have.
+
 | | |
 |---|---|
-| **1** | **Approve the identifiers in §1–§2**, or tell me what to change. Nothing is created until you do |
-| **2** | **Perform step 0** — confirm preview branching is off on the existing project and no branch-scoped `DATABASE_URL` exists in Vercel. I have no console access and cannot check it |
-| **3** | **Decide who runs §4.** Either Veridion executes steps 1–8 and sends me the outputs of steps 3, 4 and 5, or you give me a connection string for `njs_ticketing_test` **only** — never the Preview one, and never the live one — and I run steps 2–5 and report |
-| **4** | **Optional, and it would de-risk step 4:** may I install a local, disposable PostgreSQL in a scratch directory to prove the migrations parse and all nineteen tests pass *before* any Neon resource exists? It touches no NJS infrastructure and needs no credentials. This environment blocked it for safety and I did not work around it; it needs your say-so |
+| **1** | **Perform step 0 and step 1.** Only Veridion can: confirm preview branching is off, confirm no branch-scoped `DATABASE_URL` in Vercel, then create the project, databases, roles and apply the §3 revokes |
+| **2** | **Decide who runs steps 2–5.** Either Veridion runs them and sends me the output of the isolation check and the dry run, or you give me the **direct connection string for `njs_ticketing_test` only** — never Preview, never live — and I run them and report back. Nothing is applied either way until you have seen the dry-run output |
+| **3** | **If Neon refuses any revoke in §3, send me what it said.** It would mean the isolation you asked for cannot be established as stated, which is your decision rather than a caveat for me to bury |
+| **4** | **The local PostgreSQL needs a permission rule I cannot grant myself.** You authorised it and the environment refused it twice — executing a downloaded server binary. If you want it, add a `Bash` permission rule in Claude Code settings (or run `/permissions`) covering that scratch directory, and tell me; I will then prove the migrations apply and all nineteen tests pass before any Neon resource exists. Otherwise step 4 remains the first time PostgreSQL parses this SQL, which is why it lands in the throwaway database |
 
 Out of scope and unchanged: no production database change, no live payments, no merge, no
 public activation. PR #32 stays in draft. Fail-closed entrance policy confirmed and

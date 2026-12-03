@@ -33,6 +33,27 @@ import pg from 'pg'
 const TEST_MODE = process.argv.includes('--test')
 const VARIABLE = TEST_MODE ? 'TICKETING_TEST_DATABASE_URL' : 'TICKETING_DATABASE_URL'
 
+/**
+ * The two ticketing databases, and the role that owns each.
+ *
+ * Held here so the check can be explicit about BOTH roles rather than only the
+ * one it happens to be connected as. Overridable, because the names are a
+ * proposal until Veridion provisions them:
+ *
+ *   --peer <database>  --peer-role <role>
+ */
+const PROPOSED = {
+  njs_ticketing_preview: 'njs_ticketing_preview',
+  njs_ticketing_test: 'njs_ticketing_test',
+} as const
+
+function flag(name: string): string | null {
+  const index = process.argv.indexOf(name)
+  if (index === -1) return null
+  const value = process.argv[index + 1]
+  return value && !value.startsWith('--') ? value : null
+}
+
 /** Variables that must never hold the same value as the one under test. */
 const LIVE_VARIABLES = [
   'DATABASE_URL',
@@ -114,7 +135,7 @@ async function main() {
     if (other && other === url) {
       fail(`distinct from ${name}`, 'IDENTICAL — this is the website’s own database')
     } else if (other) {
-      fail_or_pass_same_host(name, other, url)
+      compareWithLiveVariable(name, other, url)
     } else {
       pass(`distinct from ${name}`, 'that variable is not set here')
     }
@@ -213,45 +234,126 @@ async function main() {
         : `Migration state:     ${applied.length} of ${TICKETING_TABLES.length} ticketing tables present`,
     )
 
-    // Other databases in the same cluster. Not a failure — a separate database
-    // on a shared cluster is a legitimate arrangement — but it is the thing a
-    // reviewer most wants to see, because it shows what else is nearby.
-    try {
-      const others = await pool.query<{ datname: string }>(
-        `select datname from pg_database where datistemplate = false order by datname`,
+    // ── Role permissions ──────────────────────────────────────────────────
+    //
+    // These are HARD FAILURES, not notes. A role that can reach the other
+    // ticketing database, or any other application's database, is not
+    // isolated — it is one mistyped connection string away from writing to
+    // somewhere it has no business in, and the mistake would not be visible
+    // until something had already gone into the wrong place.
+    //
+    // Checked for BOTH roles explicitly, in both directions, rather than for
+    // whichever one this script happens to be connected as. A one-directional
+    // check passes while the other role still has the way in.
+
+    const peerDatabase = resolvePeerDatabase(row.db)
+    const peerRole = flag('--peer-role') ?? peerDatabase
+
+    const databases = await pool.query<{ datname: string; datacl: string[] | null }>(
+      `select datname, datacl::text[] as datacl
+         from pg_database
+        where datistemplate = false
+        order by datname`,
+    )
+    const everyDatabase = databases.rows.map((r) => r.datname)
+    console.log(`Databases on cluster: ${everyDatabase.join(', ') || '(not readable)'}`)
+    console.log(
+      `Peer ticketing db:    ${peerDatabase ?? '(unknown — pass --peer)'}` +
+        (peerDatabase ? `   peer role: ${peerRole}` : ''),
+    )
+    console.log('')
+
+    // 1. PUBLIC must not hold CONNECT on this database.
+    //
+    // A null datacl means the DEFAULT ACL applies, and Postgres's default
+    // grants CONNECT to PUBLIC — which is every role on the cluster, including
+    // the peer one. So null is a failure, not an absence of information.
+    const self = databases.rows.find((r) => r.datname === row.db)
+    const selfAcl = self?.datacl ?? null
+    if (selfAcl === null) {
+      fail(
+        'PUBLIC cannot connect to this database',
+        'datacl is null, so the default ACL applies and PUBLIC HAS CONNECT. ' +
+          `Run: revoke connect on database ${row.db} from public;`,
       )
-      console.log(
-        `Databases on cluster: ${others.rows.map((r) => r.datname).join(', ') || '(not readable)'}`,
+    } else if (selfAcl.some((entry) => /^=[^/]*c/.test(entry))) {
+      fail(
+        'PUBLIC cannot connect to this database',
+        `PUBLIC holds CONNECT: ${selfAcl.filter((e) => e.startsWith('=')).join(' ')}. ` +
+          `Run: revoke connect on database ${row.db} from public;`,
       )
-    } catch {
-      console.log('Databases on cluster: (not readable by this role, which is fine)')
+    } else {
+      pass('PUBLIC cannot connect to this database', `datacl: ${selfAcl.join(' ')}`)
     }
 
-    // Can this role reach anything else? A role that can only connect to its
-    // own database is the strongest form of the isolation this script checks.
-    try {
-      const reachable = await pool.query<{ datname: string }>(
-        `select datname from pg_database
-          where datistemplate = false
-            and has_database_privilege(current_user, datname, 'CONNECT')
-          order by datname`,
+    // 2. This role must not reach any database but its own.
+    const reachable = await connectableDatabases(pool, 'current_user', everyDatabase)
+    if (reachable === null) {
+      fail(
+        'this role reaches only its own database',
+        'could not determine CONNECT privileges — treating as a failure rather than assuming',
       )
-      const connectable = reachable.rows.map((r) => r.datname)
-      const beyond = connectable.filter((d) => d !== row.db && d !== 'postgres')
+    } else {
+      const beyond = reachable.filter((d) => d !== row.db)
       if (beyond.length === 0) {
-        pass('this role reaches only its own database', connectable.join(', '))
+        pass('this role reaches only its own database', row.db)
       } else {
-        // Reported rather than failed: on a managed provider the owner role
-        // often can, and tightening it is a recommendation (see the runbook),
-        // not a blocker for a development database.
-        findings.push({
-          ok: true,
-          label: 'this role reaches only its own database',
-          detail: `ALSO REACHES: ${beyond.join(', ')} — consider REVOKE CONNECT (runbook §5)`,
-        })
+        fail(
+          'this role reaches only its own database',
+          `${row.usr} ALSO REACHES: ${beyond.join(', ')}. ` +
+            beyond.map((d) => `revoke connect on database ${d} from ${row.usr};`).join(' '),
+        )
       }
-    } catch {
-      /* not readable; not a failure */
+    }
+
+    // 3. The peer role must not reach this database.
+    if (!peerDatabase) {
+      fail(
+        'the peer ticketing role cannot connect here',
+        'the peer database could not be worked out from this database’s name. ' +
+          'Pass --peer <database> --peer-role <role> so both roles can be checked.',
+      )
+    } else {
+      const peerReach = await connectableDatabases(pool, `'${peerRole}'`, [row.db])
+      if (peerReach === null) {
+        fail(
+          'the peer ticketing role cannot connect here',
+          `could not determine whether ${peerRole} has CONNECT on ${row.db} ` +
+            '(the role may not exist yet) — treating as a failure rather than assuming',
+        )
+      } else if (peerReach.length > 0) {
+        fail(
+          'the peer ticketing role cannot connect here',
+          `${peerRole} HAS CONNECT on ${row.db}. ` +
+            `Run: revoke connect on database ${row.db} from ${peerRole};`,
+        )
+      } else {
+        pass('the peer ticketing role cannot connect here', `${peerRole} has no CONNECT on ${row.db}`)
+      }
+    }
+
+    // 4. And the empirical version of check 2, which is the one that cannot be
+    //    argued with: take this credential, point it at the peer database, and
+    //    the connection must be REFUSED.
+    if (peerDatabase && everyDatabase.indexOf(peerDatabase) !== -1) {
+      const refused = await connectionRefused(url, peerDatabase)
+      if (refused.refused) {
+        pass(
+          'this credential cannot open the peer database',
+          `connection to ${peerDatabase} refused: ${refused.reason}`,
+        )
+      } else {
+        fail(
+          'this credential cannot open the peer database',
+          `CONNECTED to ${peerDatabase} with this credential. The two databases are ` +
+            'not isolated from each other.',
+        )
+      }
+    } else if (peerDatabase) {
+      pass(
+        'this credential cannot open the peer database',
+        `${peerDatabase} does not exist on this cluster yet`,
+      )
     }
   } catch (error) {
     console.error('\nCould not connect or query.')
@@ -273,6 +375,99 @@ async function main() {
   console.log('tests/ticketing-postgres.test.ts are for, and they have never been run.')
 }
 
+/**
+ * The other ticketing database, worked out from this one's name.
+ *
+ * Returns null where the connected database is neither of the two proposed
+ * names, in which case the caller FAILS rather than skipping the check: not
+ * knowing who the peer is means the check cannot be made, and a check that
+ * cannot be made is not a check that passed.
+ */
+function resolvePeerDatabase(connected: string): string | null {
+  const override = flag('--peer')
+  if (override) return override
+  const names = Object.keys(PROPOSED)
+  if (names.indexOf(connected) === -1) return null
+  return names.find((name) => name !== connected) ?? null
+}
+
+/**
+ * Which of `candidates` the given role holds CONNECT on.
+ *
+ * `role` is interpolated as SQL — either the literal `current_user` or a
+ * quoted role name built here from our own constant or a command-line flag,
+ * never from the database. Returns null where the answer could not be
+ * determined, which every caller treats as a failure: has_database_privilege
+ * throws if the role does not exist, and "the role does not exist yet" must
+ * not read as "the role cannot connect".
+ */
+async function connectableDatabases(
+  pool: pg.Pool,
+  role: string,
+  candidates: string[],
+): Promise<string[] | null> {
+  if (candidates.length === 0) return []
+  try {
+    const result = await pool.query<{ datname: string }>(
+      `select datname from pg_database
+        where datname = any($1::text[])
+          and has_database_privilege(${role}, datname, 'CONNECT')
+        order by datname`,
+      [candidates],
+    )
+    return result.rows.map((r) => r.datname)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Tries to open `database` with the credential in `url`, and reports whether
+ * it was refused.
+ *
+ * The empirical check. A privilege table can be read wrongly; an actual
+ * refused connection cannot. Deliberately short-timed, because a hanging
+ * attempt here would make the script look broken when the answer is simply
+ * that the other database is unreachable, which is the result we want.
+ *
+ * It opens a read-only session too, so that in the failure case — where the
+ * connection succeeds and should not have — nothing can be written by it.
+ */
+async function connectionRefused(
+  url: string,
+  database: string,
+): Promise<{ refused: boolean; reason: string }> {
+  let peerUrl: string
+  try {
+    const parsed = new URL(url)
+    parsed.pathname = `/${database}`
+    peerUrl = parsed.toString()
+  } catch {
+    return { refused: true, reason: 'the connection string could not be rewritten' }
+  }
+
+  const probe = new pg.Pool({
+    connectionString: peerUrl,
+    max: 1,
+    options: '-c default_transaction_read_only=on',
+    connectionTimeoutMillis: 8_000,
+  })
+  try {
+    await probe.query('select 1')
+    return { refused: false, reason: 'the connection succeeded' }
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : null
+    // 42501 insufficient_privilege, 3D000 database does not exist,
+    // 28000/28P01 authentication. All of them are refusals.
+    return { refused: true, reason: code ?? 'refused' }
+  } finally {
+    await probe.end().catch(() => {})
+  }
+}
+
 /** Prints every finding gathered so far and returns how many failed. */
 function report(): number {
   console.log('')
@@ -291,19 +486,24 @@ function report(): number {
 }
 
 /**
- * A different value for a live variable is a pass; the same host is worth
- * saying out loud, because a separate database on a shared cluster is
- * legitimate but is not what "a separate Neon project" means.
+ * A different value for a live variable is a pass. The SAME HOST is a failure.
+ *
+ * It was previously a note, on the reasoning that a separate database on a
+ * shared cluster is a legitimate arrangement. In general it is — but the
+ * architecture NJS approved is a separate Neon PROJECT, and a ticketing
+ * database on the same host as the registrations database is not that,
+ * whatever the connection string says. So this check now holds the approved
+ * decision rather than a general principle.
  */
-function fail_or_pass_same_host(name: string, other: string, url: string) {
+function compareWithLiveVariable(name: string, other: string, url: string) {
   const a = describe(other)
   const b = describe(url)
   if (a.host === b.host) {
-    findings.push({
-      ok: true,
-      label: `distinct from ${name}`,
-      detail: `different database, but the SAME HOST as ${name} (${b.host}). Legitimate, but not a separate project`,
-    })
+    fail(
+      `distinct from ${name}`,
+      `a different database but the SAME HOST as ${name} (${b.host}). ` +
+        'The approved architecture is a separate Neon project, so this is not isolated as agreed.',
+    )
     return
   }
   pass(`distinct from ${name}`, `different host and database from ${name}`)
